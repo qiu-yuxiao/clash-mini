@@ -5,6 +5,7 @@ import { parseManagedMergeRuleLine } from '@/utils/quick-routing'
 import { compileStringMatcher } from '@/utils/search-matcher'
 
 import {
+  collectMatchingActiveConnectionIds,
   createDisconnectedRecordFromConnection,
   extractConnectionTarget,
   formatPathControlAddress,
@@ -946,5 +947,81 @@ describe('path-control 目标 IP 解析与过滤展示隔离（BUG-423）', () =
       value: 'ssh.exe',
       key: 'process:ssh.exe',
     })
+  })
+
+  it('BUG-427: collectMatchingActiveConnectionIds 仅收集命中过滤条件的实时活跃连接 ID 并自动去重与隔离合成行/已关闭行', () => {
+    const connGoogle = makeConn({
+      id: 'live-google-1',
+      host: 'daily-cloudcode-pa.googleapis.com',
+      destinationIP: '142.250.190.46',
+      remoteDestination: '129.203.174.67',
+      process: 'chrome.exe',
+      chains: ['HK-01', 'PROXY'],
+    })
+    const connGoogleDup = makeConn({
+      id: 'live-google-1',
+      host: 'daily-cloudcode-pa.googleapis.com',
+      chains: ['HK-01', 'PROXY'],
+    })
+    const connPlay = makeConn({
+      id: 'live-play',
+      host: 'play.googleapis.com',
+      destinationIP: '142.250.190.46',
+      remoteDestination: '129.203.174.67',
+      process: 'chrome.exe',
+      chains: ['HK-01', 'PROXY'],
+    })
+    const connOracle = makeConn({
+      id: 'live-oracle',
+      host: 'cloud.oracle.com',
+      destinationIP: '140.91.1.2',
+      process: 'msedge.exe',
+      chains: ['DIRECT'],
+    })
+    const syntheticRow = {
+      ...makeConn({
+        id: 'synthetic:rule:DOMAIN,google.com,REJECT',
+        host: 'google.com',
+      }),
+      _isSynthetic: true,
+    }
+    const closedRow = {
+      ...makeConn({
+        id: 'closed-google',
+        host: 'google.com',
+      }),
+      _isClosed: true,
+    }
+
+    const candidates = [
+      connGoogle,
+      connGoogleDup,
+      connPlay,
+      connOracle,
+      syntheticRow,
+      closedRow,
+    ]
+
+    expect(
+      collectMatchingActiveConnectionIds(
+        candidates,
+        compileStringMatcher('google | oracle -play').matcher,
+      ),
+    ).toEqual(['live-google-1', 'live-oracle'])
+
+    expect(
+      collectMatchingActiveConnectionIds(
+        candidates,
+        compileStringMatcher('-play -oracle').matcher,
+      ),
+    ).toEqual(['live-google-1'])
+
+    // 代理节点 remoteDestination IP 不应命中搜索过滤条件
+    expect(
+      collectMatchingActiveConnectionIds(
+        candidates,
+        compileStringMatcher('129.203.174.67').matcher,
+      ),
+    ).toEqual([])
   })
 })

@@ -799,6 +799,9 @@ export interface TranslationResources {
         allNodesTimeoutTooltip: string
         autoLaunchVerifyFailed: string
         connectionsDisconnectAll: string
+        connectionsDisconnectAllTooltip: string
+        connectionsDisconnectMatched: string
+        connectionsDisconnectMatchedTooltip: string
         debugLogs: string
         filterAutoTestingTooltip: string
         gfwlist: string

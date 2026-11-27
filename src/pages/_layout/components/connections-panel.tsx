@@ -2,7 +2,7 @@ import { Box, Button, Tooltip, Typography, useTheme } from '@mui/material'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { BaseSearchBox } from '@/components/base'
+import { BaseSearchBox, type SearchState } from '@/components/base'
 import {
   ConnectionDetail,
   type ConnectionDetailRef,
@@ -10,10 +10,15 @@ import {
 import { ConnectionTable } from '@/components/connection/connection-table'
 import { useConnectionData } from '@/hooks/use-connection-data'
 import { usePathControl } from '@/hooks/use-path-control'
-import { closeAllConnectionsWithTimeout } from '@/services/mihomo-api'
+import {
+  closeAllConnectionsWithTimeout,
+  closeConnectionsByIds,
+  getConnectionsWithTimeout,
+} from '@/services/mihomo-api'
 import type { IConnectionsItem } from '@/types/connection'
 import { get3DButtonStyle } from '@/utils/button-styles'
 import {
+  collectMatchingActiveConnectionIds,
   matchesPathControlSearch,
   prioritizePathControlConnections,
   type PathControlConnectionItem,
@@ -23,6 +28,7 @@ import {
   exportCustomRoutingRules,
   importCustomRoutingRules,
 } from '@/utils/quick-routing'
+import { hasActiveFilterClauses } from '@/utils/search-matcher'
 
 interface ConnectionsPanelProps {
   containerRef?: React.RefObject<HTMLDivElement | null>
@@ -40,7 +46,9 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
   const { t } = useTranslation()
   const theme = useTheme()
   const [routeIoBusy, setRouteIoBusy] = useState(false)
+  const [disconnectBusy, setDisconnectBusy] = useState(false)
   const [viewMode, setViewMode] = useState<PathControlViewMode>('active')
+  const [searchText, setSearchText] = useState('')
   const [match, setMatch] = useState<(input: string) => boolean>(
     () => () => true,
   )
@@ -72,11 +80,56 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
   }, [baseConnections, match])
 
   const handleSearch = useCallback(
-    (nextMatch: (content: string) => boolean) => {
+    (nextMatch: (content: string) => boolean, state: SearchState) => {
       setMatch(() => nextMatch)
+      setSearchText(state.text)
     },
     [],
   )
+
+  const hasActiveFilter = useMemo(
+    () => hasActiveFilterClauses(searchText),
+    [searchText],
+  )
+
+  const matchedActiveCount = useMemo(
+    () =>
+      hasActiveFilter
+        ? collectMatchingActiveConnectionIds(activeControlConnections, match)
+            .length
+        : activeControlConnections.length,
+    [hasActiveFilter, activeControlConnections, match],
+  )
+
+  const handleDisconnectConnections = async () => {
+    if (disconnectBusy) return
+    setDisconnectBusy(true)
+    try {
+      if (!hasActiveFilter) {
+        await closeAllConnectionsWithTimeout()
+        return
+      }
+
+      let candidates: PathControlConnectionItem[] = activeControlConnections
+      try {
+        const snapshot = await getConnectionsWithTimeout()
+        if (Array.isArray(snapshot?.connections)) {
+          candidates = snapshot.connections
+        }
+      } catch {
+        // Fall back to latest active connections in React state.
+      }
+
+      const ids = collectMatchingActiveConnectionIds(candidates, match)
+      if (ids.length > 0) {
+        await closeConnectionsByIds(ids)
+      }
+    } catch (err) {
+      console.warn('[ConnectionsPanel] disconnect failed:', err)
+    } finally {
+      setDisconnectBusy(false)
+    }
+  }
 
   const actionBtnSx = {
     fontSize: 11,
@@ -209,16 +262,39 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
           <Box sx={{ flex: 1 }}>
             <BaseSearchBox onSearch={handleSearch} />
           </Box>
-          <Button
-            size="small"
-            variant="contained"
-            onClick={() => closeAllConnectionsWithTimeout()}
-            sx={actionBtnSx}
+          <Tooltip
+            title={
+              hasActiveFilter
+                ? t('settings.mini.connectionsDisconnectMatchedTooltip', {
+                    defaultValue: '仅断开当前关键词匹配到的活跃连接',
+                  })
+                : t('settings.mini.connectionsDisconnectAllTooltip', {
+                    defaultValue: '断开当前所有活跃连接',
+                  })
+            }
+            arrow
           >
-            {t('settings.mini.connectionsDisconnectAll', {
-              defaultValue: '断开全部',
-            })}
-          </Button>
+            <span>
+              <Button
+                size="small"
+                variant="contained"
+                disabled={
+                  disconnectBusy ||
+                  (hasActiveFilter && matchedActiveCount === 0)
+                }
+                onClick={handleDisconnectConnections}
+                sx={actionBtnSx}
+              >
+                {hasActiveFilter
+                  ? t('settings.mini.connectionsDisconnectMatched', {
+                      defaultValue: '断开匹配',
+                    })
+                  : t('settings.mini.connectionsDisconnectAll', {
+                      defaultValue: '断开全部',
+                    })}
+              </Button>
+            </span>
+          </Tooltip>
         </Box>
 
         {/* Connection Table Container */}

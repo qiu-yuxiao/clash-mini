@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   compileStringMatcher,
   extractPositiveSearchTerms,
+  hasActiveFilterClauses,
 } from './search-matcher'
 
 // 覆盖「节点子集过滤」语义：这是选点范围的唯一来源。
@@ -108,5 +109,21 @@ describe('BUG-424: compileStringMatcher 与/或/排除多关键词过滤及正�
     expect(
       extractPositiveSearchTerms('dial | timeout dial_long -direct ！cn'),
     ).toEqual(['dial_long', 'timeout', 'dial'])
+  })
+
+  it('hasActiveFilterClauses 准确区分无过滤/孤立操作符与有效正负过滤词', () => {
+    for (const emptyOrBare of ['', '   ', '-', '!', '！', '|', '｜', '- | !']) {
+      expect(hasActiveFilterClauses(emptyOrBare)).toBe(false)
+    }
+
+    for (const activeQuery of [
+      'google',
+      'oracle | lastpass',
+      '-play',
+      '!chrome.exe',
+      '！ads',
+    ]) {
+      expect(hasActiveFilterClauses(activeQuery)).toBe(true)
+    }
   })
 })

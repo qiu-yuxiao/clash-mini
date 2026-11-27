@@ -9,6 +9,15 @@
 
 ## 📌 待验证与活动中 Bug 详情 (Active & Pending Bugs)
 
+### BUG-427 路径控制「断开全部」按钮在输入过滤关键词时仍无差别断开内核全部活跃连接
+
+- **对应模块**：[connections-panel.tsx](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/pages/_layout/components/connections-panel.tsx)、[path-control.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/utils/path-control.ts)、[search-matcher.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/utils/search-matcher.ts)、[mihomo-api.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/services/mihomo-api.ts)、`src/locales/*/settings.json`
+- **问题描述**：路径控制搜索框旁的操作按钮固定显示「断开全部」并无条件调用 `closeAllConnectionsWithTimeout()`（即 Mihomo `DELETE /connections`），即使用户已通过关键词筛选出了特定目标连接列表，点击后仍会连带断开所有未匹配的直连与代理活跃连接。
+- **修复方案**：
+  1. 在 [search-matcher.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/utils/search-matcher.ts) 新增 `hasActiveFilterClauses`，精确判断搜索框是否包含有效正/负过滤条件（空白与 `-`/`!`/`|` 等孤立操作符视同无过滤）；在 [path-control.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/utils/path-control.ts) 新增 `collectMatchingActiveConnectionIds` 复用 `matchesPathControlSearch` 提取去重后的真实活跃连接 ID（排除合成行与已关闭行）；
+  2. 在 [mihomo-api.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/services/mihomo-api.ts) 新增 `closeConnectionsByIds`（并发上限 16、逐 ID 容错隔离），并在 [connections-panel.tsx](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/pages/_layout/components/connections-panel.tsx) 动态切换按钮文案、Tooltip 与动作（无过滤时「断开全部」全断，有过滤时「断开匹配」拉取实时快照后仅断命中连接，无匹配活跃流时自动禁用，并补齐 13 语种文案与单测）。
+- **状态**：代码已修正，待用户确认
+
 ### BUG-426 自动更新端点直连 `dev` 分支导致 CI 编译期间客户端提前提示新版且下载失败
 
 - **对应模块**：[tauri.conf.json](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/tauri.conf.json)、[.github/workflows/release.yml](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/.github/workflows/release.yml)

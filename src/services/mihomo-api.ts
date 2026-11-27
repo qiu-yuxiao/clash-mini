@@ -45,6 +45,41 @@ export const closeAllConnectionsWithTimeout = () =>
   )
 
 /**
+ * Closes a targeted list of active connections with bounded concurrency and per-ID error isolation.
+ */
+export async function closeConnectionsByIds(
+  ids: string[],
+  concurrency = 16,
+): Promise<void> {
+  const seen = new Set<string>()
+  const uniqueIds: string[] = []
+  for (const rawId of ids) {
+    const id = rawId?.trim()
+    if (!id || id.startsWith('synthetic:') || seen.has(id)) continue
+    seen.add(id)
+    uniqueIds.push(id)
+  }
+  if (uniqueIds.length === 0) return
+
+  const workerCount = Math.max(1, Math.min(concurrency, uniqueIds.length))
+  let cursor = 0
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < uniqueIds.length) {
+        const index = cursor
+        cursor += 1
+        const id = uniqueIds[index]
+        try {
+          await closeConnectionWithTimeout(id)
+        } catch (err) {
+          console.warn(`[MihomoApi] closeConnection(${id}) failed:`, err)
+        }
+      }
+    }),
+  )
+}
+
+/**
  * 前台用户显式切换节点至 `targetNode` 后，精准关闭仍挂在非 `targetNode` 旧出口上的 `PROXY` 存量长连接（BUG-396）。
  * 直连（`DIRECT`）与已位于 `targetNode` 上的连接完全不受影响。
  */

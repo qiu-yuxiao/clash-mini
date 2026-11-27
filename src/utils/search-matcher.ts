@@ -67,6 +67,14 @@ export const parseFilterClauses = (query: string): ParsedFilterClauses => {
 }
 
 /**
+ * 判断检索串是否包含有效过滤子句（空白与孤立操作符 `-`/`!`/`！`/`|`/`｜` 视同无过滤）。
+ */
+export const hasActiveFilterClauses = (query: string): boolean => {
+  const { requiredGroups, excludedTerms } = parseFilterClauses(query)
+  return requiredGroups.length > 0 || excludedTerms.length > 0
+}
+
+/**
  * 提取正向检索词（排除 `-`/`!`/`！` 否定项），去重后按长度降序排列以供多关键词高亮。
  */
 export const extractPositiveSearchTerms = (query: string): string[] => {

@@ -746,6 +746,26 @@ export function matchesPathControlSearch(
 }
 
 /**
+ * Collects unique live Mihomo connection IDs matching the current Path Control search filter.
+ */
+export function collectMatchingActiveConnectionIds(
+  connections: PathControlConnectionItem[],
+  match: (content: string) => boolean,
+): string[] {
+  const seen = new Set<string>()
+  const ids: string[] = []
+  for (const conn of connections) {
+    if (conn._isSynthetic || conn._isClosed) continue
+    const id = conn.id?.trim()
+    if (!id || id.startsWith('synthetic:') || seen.has(id)) continue
+    if (!matchesPathControlSearch(conn, match)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  return ids
+}
+
+/**
  * Orders Path Control rows so retained `reject` and `disconnected` synthetic rows stay
  * pinned at the top, followed by live traffic, idle `direct`/`proxy` Merge rows, and closed rows.
  */
