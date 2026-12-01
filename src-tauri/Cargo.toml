@@ -19,7 +19,7 @@ crate-type = ["rlib"]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 verge-dev = ["clash_verge_logger/color"]
-tauri-dev = []
+tauri-dev = ["dep:tauri-plugin-devtools"]
 tokio-trace = ["console-subscriber"]
 clippy = ["tauri/test"]
 tracing = []
@@ -89,7 +89,7 @@ scopeguard = "1.2.0"
 tokio-stream = "0.1.18"
 backon = { version = "1.6.0", features = ["tokio-sleep"] }
 console-subscriber = { version = "0.5.0", optional = true }
-tauri-plugin-devtools = { version = "2.1.0" }
+tauri-plugin-devtools = { version = "2.1.0", optional = true }
 # WARNING: tauri-plugin-mihomo is customized locally in crates/tauri-plugin-mihomo to fix BUG-072
 # (missing #[serde(rename_all = "lowercase")] on LogLevel causing Allow LAN toggle failure).
 # If upgrading to a new upstream version (e.g. 0.5.3+), do NOT simply switch back to upstream git

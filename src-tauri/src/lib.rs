@@ -250,44 +250,36 @@ pub fn run() {
         .invoke_handler(app_init::generate_handlers())
         .on_window_event(|window, event| {
             if window.label() == MAIN_WINDOW_LABEL {
-                if let Some(webview_window) = window.get_webview_window(MAIN_WINDOW_LABEL) {
-                    match event {
-                        tauri::WindowEvent::CloseRequested { .. } => {
-                            event_handlers::handle_window_close(&webview_window, event);
-                        }
-                        tauri::WindowEvent::Focused(focused) => {
-                            crate::core::tray::record_main_window_focus_change(*focused);
-                        }
-                        tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
-                            // 原生拖拽期间每像素都会触发 Resized/Moved：此时跳过跨线程 Win32 几何查询，
-                            // 由 end_native_window_resize / WM_EXITSIZEMOVE 收尾时统一精准落盘（BUG-386）。
-                            if crate::utils::resolve::window::is_native_window_resizing() {
-                                return;
-                            }
-                            // 窗口几何变化 → 节流 + 尾随补写持久化（拖拽期间不逐帧写盘，
-                            // 但最后一帧一定会落盘，见 window_manager 的几何持久化说明）。
-                            //
-                            // 【口径说明】宽高存「内尺寸」（客户区），位置存「外位置」：
-                            // MINIMAL_WIDTH/MINIMAL_HEIGHT、max_inner_size、前端 setSize 与 MIN/MAX 常量
-                            // 全部是内尺寸口径；`shadow(false)` 下 outer == inner，两者数值一致，
-                            // 但取内尺寸可保证即使将来重新开阴影也不会把内缩量写进持久化。
-                            let scale = webview_window.scale_factor().unwrap_or(1.0);
-                            if let (Ok(size), Ok(pos)) = (webview_window.inner_size(), webview_window.outer_position())
-                            {
-                                let w = size.width as f64 / scale;
-                                let h = size.height as f64 / scale;
-                                let x = pos.x as f64 / scale;
-                                let y = pos.y as f64 / scale;
-                                crate::utils::window_manager::save_window_state_on_geometry_change(
-                                    w,
-                                    h,
-                                    Some(x),
-                                    Some(y),
-                                );
-                            }
-                        }
-                        _ => {}
+                match event {
+                    tauri::WindowEvent::CloseRequested { .. } => {
+                        event_handlers::handle_window_close(window, event);
                     }
+                    tauri::WindowEvent::Focused(focused) => {
+                        crate::core::tray::record_main_window_focus_change(*focused);
+                    }
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                        // 原生拖拽期间每像素都会触发 Resized/Moved：此时跳过跨线程 Win32 几何查询，
+                        // 由 end_native_window_resize / WM_EXITSIZEMOVE 收尾时统一精准落盘（BUG-386）。
+                        if crate::utils::resolve::window::is_native_window_resizing() {
+                            return;
+                        }
+                        // 窗口几何变化 → 节流 + 尾随补写持久化（拖拽期间不逐帧写盘，
+                        // 但最后一帧一定会落盘，见 window_manager 的几何持久化说明）。
+                        //
+                        // 【口径说明】宽高存「内尺寸」（客户区），位置存「外位置」：
+                        // MINIMAL_WIDTH/MINIMAL_HEIGHT、max_inner_size、前端 setSize 与 MIN/MAX 常量
+                        // 全部是内尺寸口径；`shadow(false)` 下 outer == inner，两者数值一致，
+                        // 但取内尺寸可保证即使将来重新开阴影也不会把内缩量写进持久化。
+                        let scale = window.scale_factor().unwrap_or(1.0);
+                        if let (Ok(size), Ok(pos)) = (window.inner_size(), window.outer_position()) {
+                            let w = size.width as f64 / scale;
+                            let h = size.height as f64 / scale;
+                            let x = pos.x as f64 / scale;
+                            let y = pos.y as f64 / scale;
+                            crate::utils::window_manager::save_window_state_on_geometry_change(w, h, Some(x), Some(y));
+                        }
+                    }
+                    _ => {}
                 }
             }
         });
@@ -317,7 +309,7 @@ pub fn run() {
             }
         }
 
-        pub fn handle_window_close(window: &tauri::WebviewWindow, event: &tauri::WindowEvent) {
+        pub fn handle_window_close(window: &tauri::Window, event: &tauri::WindowEvent) {
             if core::handle::Handle::global().is_exiting() {
                 return;
             }

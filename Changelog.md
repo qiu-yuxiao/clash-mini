@@ -1,3 +1,21 @@
+## v3.7.0
+
+### 🛡️ 根治轻量唤醒期 UI 主线程死锁与全链路防卡死加固（BUG-428）
+
+- **关闭默认/正式构建中的 `tauri/tracing` 同步阻塞特性**：
+  - 将 `src-tauri/Cargo.toml` 中的 `tauri-plugin-devtools` 改为 `optional = true` 并收口至 `tauri-dev = ["dep:tauri-plugin-devtools"]` 特性门控，彻底消除 Cargo 特性统一导致正式 Release 产物意外启用 `tauri/tracing` 与 `tauri-runtime-wry/tracing`、使 `eval_script` 退化为同步阻塞等待主线程回包的隐患，并在 `notification.rs` 增设清单防回归单测。
+- **全仓后端事件派发与窗口事件锁序加固**：
+  - 将 `NotificationSystem::send_event`、内核升级进度推送（`core_updater`）与 `crates/tauri-plugin-mihomo` 全部 `.emit()` 调用统一经 `run_on_main_thread` 投递至 UI 主线程执行，消除后台线程持 `webviews_lock` 与主线程 `WindowEvent` 派发之间的 AB-BA 死锁竞态；
+  - 清理 `lib.rs` `.on_window_event` 回调中冗余的 `get_webview_window` 查询，直接复用 `&tauri::Window`；将 `show_in_folder`/`open_antivirus_guide`/`open_web_url`/`get_auto_launch_status` 与 `get_confirmed_fake_proxy_names` 等含 Shell/注册表/磁盘读取的同步命令迁入 `async fn` + `spawn_blocking`，防止阻塞 UI 主线程。
+
+### 🎯 路径控制过滤态自适应「断开匹配」（BUG-427）
+
+- **按实时筛选子句精确断开匹配活跃流，避免误断未匹配连接**：
+  - 在 `search-matcher.ts` 新增 `hasActiveFilterClauses` 与 `path-control.ts` 新增 `collectMatchingActiveConnectionIds`，复用 `matchesPathControlSearch` 精准提取匹配当前筛选条件且排除合成行/已关闭行的活跃连接 ID；
+  - 路径控制操作按钮在输入有效筛选词后动态切换为「断开匹配」并经 `closeConnectionsByIds`（16 并发上限与逐 ID 容错）仅断开命中连接，无过滤条件时维持「断开全部」语义，并补齐 13 语种文案与单测。
+
+---
+
 ## v3.6.9
 
 ### 🚀 自动更新端点切换为 GitHub Release 原子公开清单（BUG-426）

@@ -40,6 +40,23 @@ pub struct CoreUpgradeProgress {
     pub message: String,
 }
 
+fn emit_core_upgrade_progress(app_handle: &AppHandle, payload: CoreUpgradeProgress) {
+    if crate::module::lightweight::is_in_lightweight_mode()
+        || !crate::utils::window_manager::WindowManager::is_main_window_ready()
+    {
+        return;
+    }
+    let app_handle_for_emit = app_handle.clone();
+    let _ = app_handle.run_on_main_thread(move || {
+        if crate::module::lightweight::is_in_lightweight_mode()
+            || !crate::utils::window_manager::WindowManager::is_main_window_ready()
+        {
+            return;
+        }
+        let _ = app_handle_for_emit.emit("core-upgrade-progress", payload);
+    });
+}
+
 pub struct CoreUpdater;
 
 impl CoreUpdater {
@@ -286,13 +303,13 @@ impl CoreUpdater {
                         status: "downloading".to_string(),
                         progress: percentage,
                         message: format!(
-                            "正在下载 {}: {:.1} MB / {:.1} MB",
+                            "正在下载 {}: {:.1} MB/{:.1} MB",
                             asset_name,
                             downloaded as f64 / 1_048_576.0,
                             total_size as f64 / 1_048_576.0
                         ),
                     };
-                    let _ = app_handle.emit("core-upgrade-progress", payload);
+                    emit_core_upgrade_progress(app_handle, payload);
                 }
             }
         }
@@ -319,7 +336,7 @@ impl CoreUpdater {
                 progress,
                 message: message.to_string(),
             };
-            let _ = app_handle.emit("core-upgrade-progress", payload);
+            emit_core_upgrade_progress(&app_handle, payload);
         };
 
         emit_progress("checking", 5, "正在检测适合您系统架构的内核包...");

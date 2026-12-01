@@ -3,7 +3,7 @@ use clash_verge_logging::{Type, logging};
 use serde_json::json;
 use smartstring::alias::String;
 
-use tauri::Emitter as _;
+use tauri::{Emitter as _, Manager as _};
 
 #[derive(Debug)]
 pub enum FrontendEvent<'a> {
@@ -71,18 +71,77 @@ impl NotificationSystem {
             return;
         }
 
-        let Some(window) = WindowManager::get_main_window() else {
-            return;
-        };
-
         let (event_name, Ok(payload)) = Self::serialize_event(event) else {
             return;
         };
 
-        tauri::async_runtime::spawn(async move {
-            if let Err(e) = window.emit(event_name, payload) {
-                logging!(warn, Type::Frontend, "Event emit failed: {}", e);
+        // 🛡️ 防线二（BUG-428）：所有后端向前端派发的事件统一投递到 UI 主线程调用 window.emit，
+        // 主线程内部走内联派发且天然与 WindowEvent 串行，杜绝后台线程持 webviews_lock 与主线程形成 AB-BA 死锁。
+        let app_handle = crate::core::handle::Handle::app_handle();
+        let app_handle_for_emit = app_handle.clone();
+        if let Err(e) = app_handle.run_on_main_thread(move || {
+            if crate::module::lightweight::is_in_lightweight_mode() || !WindowManager::is_main_window_ready() {
+                return;
             }
+            let Some(window) = app_handle_for_emit.get_webview_window(crate::MAIN_WINDOW_LABEL) else {
+                return;
+            };
+            if let Err(err) = window.emit(event_name, payload) {
+                logging!(warn, Type::Frontend, "Event emit failed: {}", err);
+            }
+        }) {
+            logging!(
+                debug,
+                Type::Frontend,
+                "Schedule frontend event {} to main thread failed: {}",
+                event_name,
+                e
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_manifest_gates_devtools_plugin_behind_tauri_dev() {
+        let cargo_toml = include_str!("../../Cargo.toml");
+        let default_line = cargo_toml
+            .lines()
+            .find(|line| line.trim_start().starts_with("default ="))
+            .unwrap_or("");
+        assert!(!default_line.contains("tauri-dev"));
+        assert!(!default_line.contains("tracing"));
+
+        assert!(
+            cargo_toml.lines().any(|line| {
+                let trimmed = line.trim();
+                trimmed.starts_with("tauri-dev") && trimmed.contains("dep:tauri-plugin-devtools")
+            }),
+            "tauri-dev feature must gate dep:tauri-plugin-devtools"
+        );
+        assert!(
+            cargo_toml.lines().any(|line| {
+                let trimmed = line.trim();
+                trimmed.starts_with("tauri-plugin-devtools") && trimmed.contains("optional = true")
+            }),
+            "tauri-plugin-devtools must remain optional = true so Release builds never enable tauri/tracing"
+        );
+    }
+
+    #[test]
+    fn serialize_event_maps_known_variants() {
+        let (name, res) = NotificationSystem::serialize_event(FrontendEvent::RefreshClash);
+        assert_eq!(name, "verge://refresh-clash-config");
+        assert_eq!(res.ok(), Some(json!("yes")));
+
+        let profile_id = String::from("p1");
+        let (name, res) = NotificationSystem::serialize_event(FrontendEvent::ProfileChanged {
+            current_profile_id: &profile_id,
         });
+        assert_eq!(name, "profile-changed");
+        assert_eq!(res.ok(), Some(json!("p1")));
     }
 }

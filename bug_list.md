@@ -9,6 +9,17 @@
 
 ## 📌 待验证与活动中 Bug 详情 (Active & Pending Bugs)
 
+### BUG-428 正式版 `tauri-plugin-devtools` 激活 `tauri/tracing` 触发轻量唤醒期 UI 主线程 AB-BA 死锁
+
+- **对应模块**：[Cargo.toml](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/Cargo.toml)、[notification.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/core/notification.rs)、[core_updater/mod.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/core/core_updater/mod.rs)、[commands.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/crates/tauri-plugin-mihomo/src/commands.rs)、[lib.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/lib.rs)、[app.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/cmd/app.rs)、[proxy.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/cmd/proxy.rs)
+- **问题描述**：[Cargo.toml](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/Cargo.toml) 无条件依赖 `tauri-plugin-devtools = "2.1.0"`，通过 Cargo feature unification 为正式 Release 构建意外激活了 `tauri/tracing` 与 `tauri-runtime-wry/tracing`，导致 `Webview::eval_script` 从异步投递退化为同步阻塞等待主线程消息回包；当后台线程在轻量唤醒重建窗口瞬间调用 `window.emit(...)` 持有 `WebviewManager.webviews` 互斥锁等待主线程执行 `EvaluateScript`，而 UI 主线程同时处理 `WindowEvent` 并尝试获取同一 `webviews` 锁时，双方形成 AB-BA 死锁，界面与托盘完全卡死无响应（`mini-mihomo` 数据面仍存活）。
+- **修复方案**：
+  1. 在 [Cargo.toml](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/Cargo.toml) 将 `tauri-plugin-devtools` 设为 `optional = true` 并严格收敛于 `tauri-dev = ["dep:tauri-plugin-devtools"]` 特性门控，彻底消除默认/Release 构建中的 `tauri/tracing` 特性泄漏，并在 [notification.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/core/notification.rs) 补充清单防回归单测；
+  2. 将 [notification.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/core/notification.rs)（`NotificationSystem::send_event`）、[core_updater/mod.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/core/core_updater/mod.rs)（`emit_core_upgrade_progress`）与 [commands.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/crates/tauri-plugin-mihomo/src/commands.rs)（`emit_on_main_thread`）全部后端事件派发统一收口到 `run_on_main_thread` 执行，消除跨线程持 `webviews_lock` 竞态；
+  3. 清理 [lib.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/lib.rs) `.on_window_event` 回调中冗余的 `window.get_webview_window` 查询，直接复用 `&tauri::Window` 避免无谓锁争用；
+  4. 将 [app.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/cmd/app.rs)（`show_in_folder`/`open_antivirus_guide`/`open_web_url`/`get_auto_launch_status`）与 [proxy.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/cmd/proxy.rs)（`get_confirmed_fake_proxy_names`）等含 Shell/注册表/磁盘/锁读取的同步 Tauri 命令改为 `async fn` + `spawn_blocking`，防止阻塞 UI 主线程消息循环。
+- **状态**：代码已修正，待用户确认
+
 ### BUG-427 路径控制「断开全部」按钮在输入过滤关键词时仍无差别断开内核全部活跃连接
 
 - **对应模块**：[connections-panel.tsx](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/pages/_layout/components/connections-panel.tsx)、[path-control.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/utils/path-control.ts)、[search-matcher.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/utils/search-matcher.ts)、[mihomo-api.ts](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src/services/mihomo-api.ts)、`src/locales/*/settings.json`

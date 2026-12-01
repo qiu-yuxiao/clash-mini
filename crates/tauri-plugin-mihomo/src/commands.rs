@@ -9,6 +9,13 @@ use tauri::{
 
 use crate::{Result, mihomo::Mihomo, models::*};
 
+fn emit_on_main_thread<R: Runtime>(app: &AppHandle<R>, event: &'static str, payload: &'static str) {
+    let app_for_emit = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = app_for_emit.emit(event, payload);
+    });
+}
+
 #[command]
 pub(crate) async fn update_controller(
     state: State<'_, RwLock<Mihomo>>,
@@ -130,7 +137,7 @@ pub(crate) async fn update_proxy_provider<R: Runtime>(
 ) -> Result<()> {
     let mihomo = state.read().await.clone();
     mihomo.update_proxy_provider(&provider_name).await?;
-    let _ = app.emit("verge://refresh-proxy-config", "yes");
+    emit_on_main_thread(&app, "verge://refresh-proxy-config", "yes");
     Ok(())
 }
 
@@ -142,7 +149,7 @@ pub(crate) async fn healthcheck_proxy_provider<R: Runtime>(
 ) -> Result<()> {
     let mihomo = state.read().await.clone();
     mihomo.healthcheck_proxy_provider(&provider_name).await?;
-    let _ = app.emit("verge://refresh-proxy-config", "yes");
+    emit_on_main_thread(&app, "verge://refresh-proxy-config", "yes");
     Ok(())
 }
 
@@ -160,7 +167,7 @@ pub(crate) async fn healthcheck_node_in_provider<R: Runtime>(
         .healthcheck_node_in_provider(&provider_name, &proxy_name, &test_url, timeout)
         .await;
     if res.is_ok() {
-        let _ = app.emit("verge://refresh-proxy-config", "yes");
+        emit_on_main_thread(&app, "verge://refresh-proxy-config", "yes");
     }
     res
 }
@@ -187,7 +194,7 @@ pub(crate) async fn select_node_for_group<R: Runtime>(
 ) -> Result<()> {
     let mihomo = state.read().await.clone();
     mihomo.select_node_for_group(&group_name, &node).await?;
-    let _ = app.emit("verge://refresh-proxy-config", "yes");
+    emit_on_main_thread(&app, "verge://refresh-proxy-config", "yes");
     Ok(())
 }
 
@@ -199,7 +206,7 @@ pub(crate) async fn unfixed_proxy<R: Runtime>(
 ) -> Result<()> {
     let mihomo = state.read().await.clone();
     mihomo.unfixed_proxy(&group_name).await?;
-    let _ = app.emit("verge://refresh-proxy-config", "yes");
+    emit_on_main_thread(&app, "verge://refresh-proxy-config", "yes");
     Ok(())
 }
 
@@ -214,7 +221,7 @@ pub(crate) async fn delay_proxy_by_name<R: Runtime>(
     let mihomo = state.read().await.clone();
     let res = mihomo.delay_proxy_by_name(&proxy_name, &test_url, timeout).await;
     if res.is_ok() {
-        let _ = app.emit("verge://refresh-proxy-config", "yes");
+        emit_on_main_thread(&app, "verge://refresh-proxy-config", "yes");
     }
     res
 }
@@ -241,7 +248,7 @@ pub(crate) async fn update_rule_provider<R: Runtime>(
     let mihomo = state.read().await.clone();
     let res = mihomo.update_rule_provider(&provider_name).await;
     if res.is_ok() {
-        let _ = app.emit("verge://refresh-clash-config", "yes");
+        emit_on_main_thread(&app, "verge://refresh-clash-config", "yes");
     }
     res
 }
@@ -263,7 +270,7 @@ pub(crate) async fn reload_config<R: Runtime>(
     let mihomo = state.read().await.clone();
     let res = mihomo.reload_config(force, &config_path).await;
     if res.is_ok() {
-        let _ = app.emit("verge://refresh-clash-config", "yes");
+        emit_on_main_thread(&app, "verge://refresh-clash-config", "yes");
     }
     res
 }

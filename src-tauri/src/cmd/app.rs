@@ -54,33 +54,43 @@ fn resolve_antivirus_guide_path() -> Option<PathBuf> {
 
 /// 在系统文件管理器中打开并高亮选中指定文件或目录
 #[tauri::command]
-pub fn show_in_folder(path: std::path::PathBuf) -> CmdResult<()> {
-    crate::utils::help::show_in_folder(&path).stringify_err()
+pub async fn show_in_folder(path: std::path::PathBuf) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::utils::help::show_in_folder(&path).stringify_err())
+        .await
+        .map_err(|e| format!("后台任务执行失败: {e}"))?
 }
 
 /// 用系统默认文本查看器直接打开随包附带的《轻量模式防误杀指南.txt》（BUG-398）
 #[tauri::command]
-pub fn open_antivirus_guide() -> CmdResult<()> {
-    let guide_path = resolve_antivirus_guide_path()
-        .ok_or_else(|| format!("未找到《{ANTIVIRUS_GUIDE_FILENAME}》，请检查安装目录是否完整"))?;
-    open::that(&guide_path).stringify_err()
+pub async fn open_antivirus_guide() -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let guide_path = resolve_antivirus_guide_path()
+            .ok_or_else(|| format!("未找到《{ANTIVIRUS_GUIDE_FILENAME}》，请检查安装目录是否完整"))?;
+        open::that(&guide_path).stringify_err()
+    })
+    .await
+    .map_err(|e| format!("后台任务执行失败: {e}"))?
 }
 
 /// 打开网页链接（仅允许 http/https 协议）
 #[tauri::command]
-pub fn open_web_url(url: String) -> CmdResult<()> {
+pub async fn open_web_url(url: String) -> CmdResult<()> {
     let parsed = url::Url::parse(&url).map_err(|_| "invalid URL")?;
     let scheme = parsed.scheme();
     if scheme != "http" && scheme != "https" {
         return Err("only http/https URLs are allowed".into());
     }
-    open::that(url.as_str()).stringify_err()
+    tauri::async_runtime::spawn_blocking(move || open::that(url.as_str()).stringify_err())
+        .await
+        .map_err(|e| format!("后台任务执行失败: {e}"))?
 }
 
 /// 获取当前自启动状态
 #[tauri::command]
-pub fn get_auto_launch_status() -> CmdResult<bool> {
-    autostart::get_launch_status().stringify_err()
+pub async fn get_auto_launch_status() -> CmdResult<bool> {
+    tauri::async_runtime::spawn_blocking(move || autostart::get_launch_status().stringify_err())
+        .await
+        .map_err(|e| format!("后台任务执行失败: {e}"))?
 }
 
 /// 开始原生 Win32 指针窗口缩放会话（BUG-386）
