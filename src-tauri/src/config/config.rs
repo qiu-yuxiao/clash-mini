@@ -103,7 +103,7 @@ impl Config {
         Ok(())
     }
 
-    // Ensure "Merge" and "Script" profile items exist, adding them if missing.
+    // Ensure the default "Merge" profile item exists, adding it if missing.
     async fn ensure_default_profile_items() -> Result<()> {
         let profiles = Self::profiles().await;
         if profiles.latest_arc().get_item("Merge").is_err() {
@@ -209,7 +209,7 @@ impl Config {
     }
 
     pub async fn generate() -> Result<()> {
-        let (mut config, exists_keys, logs) = enhance::enhance().await?;
+        let (mut config, exists_keys) = enhance::enhance().await?;
 
         sanitize_tunnels_proxy(&mut config);
 
@@ -217,7 +217,6 @@ impl Config {
             *d = IRuntime {
                 config: Some(config),
                 exists_keys,
-                chain_logs: logs,
             }
         });
 

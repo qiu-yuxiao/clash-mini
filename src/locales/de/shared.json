@@ -106,8 +106,6 @@
         "processTerminated": "Validierungsprozess abgebrochen"
       },
       "script": {
-        "syntaxError": "Skript-Syntaxfehler. Die Änderungen wurden rückgängig gemacht.",
-        "missingMain": "Skriptfehler. Die Änderungen wurden rückgängig gemacht.",
         "fileNotFound": "Datei nicht gefunden. Die Änderungen wurden rückgängig gemacht.",
         "fileError": "Skript-Dateifehler. Die Änderungen wurden rückgängig gemacht."
       },

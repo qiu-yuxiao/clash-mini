@@ -82,7 +82,7 @@ const normalizeDummyName = (name: string): string => {
 }
 
 export const isDummyNode = (name: string): boolean => {
-  if (!name) return true
+  if (!name || !name.trim()) return true
 
   // DIRECT 是策略而非真实节点：前端列表不应把它当成可选项展示
   if (name === 'DIRECT') return true
@@ -370,7 +370,7 @@ const BANNER_DOMAIN_TLDS = new Set([
 const isCodeContextChar = (ch: string | undefined): boolean =>
   ch !== undefined && /[-_[\]0-9]/.test(ch)
 
-/** 判断节点名是否带有地区或专线暗示（与后端 `node.rs::has_region_hint` 逐条对齐） */
+/** 判断节点名是否带有地区或专线暗示（与后端 `utils/node/filter.rs::has_region_hint` 逐条对齐） */
 export const hasRegionHint = (name: string): boolean => {
   if (!name || !name.trim()) return false
 
@@ -479,7 +479,7 @@ const stripExclusionPrefix = (token: string): string => {
 /**
  * 节点名多关键词与排除过滤匹配。
  *
- * 【必须与后端保持一致】后端实现在 `src-tauri/src/utils/node.rs::match_node_filter`。
+ * 【必须与后端保持一致】后端实现在 `src-tauri/src/utils/node/filter.rs::match_node_filter`。
  * - 大小写不敏感；
  * - 空串 / 纯空白 / 孤立符号（`-`、`!`、`|`）返回 `true`；
  * - 空格分隔多个 `AND` 子句；

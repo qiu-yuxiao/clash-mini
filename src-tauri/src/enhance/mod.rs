@@ -25,9 +25,8 @@ use crate::config::IVerge;
 use anyhow::{Context as _, Result};
 use serde_yaml_ng::{Mapping, Value};
 use smartstring::alias::String;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-type ResultLog = Vec<(String, String)>;
 #[derive(Debug)]
 struct ConfigValues {
     clash_config: Mapping,
@@ -349,8 +348,8 @@ fn apply_builtin_guards(mut config: Mapping, clash_core: Option<&str>, enable_bu
 }
 
 /// Enhance mode
-/// 返回最终订阅、该订阅包含的键、和script执行的结果
-pub async fn enhance() -> Result<(Mapping, HashSet<String>, HashMap<String, ResultLog>)> {
+/// 返回最终订阅与该订阅包含的键
+pub async fn enhance() -> Result<(Mapping, HashSet<String>)> {
     // gather config values
     let cfg_vals = get_config_values().await;
     let ConfigValues {
@@ -409,5 +408,5 @@ pub async fn enhance() -> Result<(Mapping, HashSet<String>, HashMap<String, Resu
     let mut exists_keys_set = HashSet::new();
     exists_keys_set.extend(exists_keys);
 
-    Ok((config, exists_keys_set, HashMap::new()))
+    Ok((config, exists_keys_set))
 }

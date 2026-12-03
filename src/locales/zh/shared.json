@@ -106,8 +106,6 @@
         "processTerminated": "验证进程被终止"
       },
       "script": {
-        "syntaxError": "脚本语法错误，变更已撤销",
-        "missingMain": "脚本错误，变更已撤销",
         "fileNotFound": "文件丢失，变更已撤销",
         "fileError": "脚本文件错误，变更已撤销"
       },

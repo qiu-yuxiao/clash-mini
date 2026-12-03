@@ -77,6 +77,7 @@ impl<T: Clone> Draft<T> {
         let (local, original_arc) = {
             let guard = self.inner.read();
             let arc = Arc::clone(&guard.0);
+            drop(guard);
             ((*arc).clone(), arc)
         };
         let (new_local, res) = f(local).await?;
@@ -87,6 +88,7 @@ impl<T: Clone> Draft<T> {
             ));
         }
         guard.0 = Arc::from(new_local);
+        drop(guard);
         Ok(res)
     }
 }

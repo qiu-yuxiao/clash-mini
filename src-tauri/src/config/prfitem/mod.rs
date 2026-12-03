@@ -352,12 +352,6 @@ impl PrfItem {
         let file_name = "L_Direct_Imports.yaml".to_string();
         let path = dirs::app_profiles_dir()?.join(&file_name);
 
-        let mut final_mapping = Mapping::new();
-        final_mapping.insert(
-            serde_yaml_ng::Value::from("proxies"),
-            serde_yaml_ng::Value::from(Vec::<serde_yaml_ng::Value>::new()),
-        );
-
         let EnhanceItems {
             merge,
             script,
@@ -367,8 +361,13 @@ impl PrfItem {
         } = ensure_enhance_items(option).await?;
 
         if url_trimmed.eq_ignore_ascii_case("clear") || url_trimmed.eq_ignore_ascii_case("clean") {
+            let mut empty_mapping = Mapping::new();
+            empty_mapping.insert(
+                serde_yaml_ng::Value::from("proxies"),
+                serde_yaml_ng::Value::from(Vec::<serde_yaml_ng::Value>::new()),
+            );
             let serialized =
-                serde_yaml_ng::to_string(&final_mapping).map_err(|e| anyhow::anyhow!("序列化节点配置失败: {}", e))?;
+                serde_yaml_ng::to_string(&empty_mapping).map_err(|e| anyhow::anyhow!("序列化节点配置失败: {}", e))?;
             std::fs::write(&path, serialized.as_bytes())
                 .with_context(|| format!("failed to write to file \"{file_name}\""))?;
 
@@ -415,7 +414,7 @@ impl PrfItem {
             Mapping::new()
         };
         merge_direct_import_mapping(&mut base_mapping, parsed);
-        final_mapping = base_mapping;
+        let final_mapping = base_mapping;
 
         let serialized =
             serde_yaml_ng::to_string(&final_mapping).map_err(|e| anyhow::anyhow!("序列化节点配置失败: {}", e))?;

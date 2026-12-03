@@ -72,10 +72,6 @@ export const handleNoticeMessage = (
       showNotice.error('shared.feedback.validation.config.failed', msg),
     'config_validate::script_error': () =>
       showNotice.error('shared.feedback.validation.script.fileError', msg),
-    'config_validate::script_syntax_error': () =>
-      showNotice.error('shared.feedback.validation.script.syntaxError', msg),
-    'config_validate::script_missing_main': () =>
-      showNotice.error('shared.feedback.validation.script.missingMain', msg),
     'config_validate::file_not_found': () =>
       showNotice.error('shared.feedback.validation.script.fileNotFound', msg),
     'config_validate::yaml_syntax_error': () =>

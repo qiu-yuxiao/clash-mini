@@ -42,3 +42,6 @@ debug.log
 
 # AI 协作工作数据（记忆/日志），仅本地保存，不入库；避免 untracked 阻塞 release.ps1 的干净工作区预检
 .workbuddy/
+
+# 本地静态代码审查报告，仅本地参考不入库
+CODE_REVIEW_*.md

@@ -11,3 +11,6 @@ flexi_logger = { workspace = true }
 
 [features]
 default = []
+
+[lints]
+workspace = true

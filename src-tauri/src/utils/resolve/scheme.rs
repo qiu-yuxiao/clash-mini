@@ -11,7 +11,7 @@ use crate::{
         window_manager::{WindowManager, WindowState},
     },
 };
-use clash_verge_logging::{Type, logging, logging_error};
+use clash_verge_logging::{Type, logging};
 
 pub fn is_supported_scheme_url(arg: &str) -> bool {
     let lower = arg.trim().to_ascii_lowercase();
@@ -180,9 +180,8 @@ async fn import_subscription(url: &str, name: Option<&String>) {
         .filter(|s| !s.trim().is_empty())
         .map(str::to_owned);
 
-    if let Err(e) = profiles::profiles_append_item_safe(&mut item).await {
+    if let Err(e) = profiles::profiles_append_and_save_item_safe(&mut item).await {
         logging!(error, Type::Config, "failed to import subscription url: {:?}", e);
-        Config::profiles().await.discard();
         let err_msg = e.to_string();
         handle::Handle::notice_message("import_sub_url::error", err_msg.clone());
         if !is_main_window_visible_to_user() {
@@ -191,8 +190,6 @@ async fn import_subscription(url: &str, name: Option<&String>) {
         return;
     }
 
-    Config::profiles().await.apply();
-    logging_error!(Type::Config, Config::profiles().await.data_arc().save_file());
     logging!(
         info,
         Type::Config,

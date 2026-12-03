@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #![allow(non_snake_case)]
-#![allow(clippy::collapsible_if, clippy::cognitive_complexity, clippy::bool_assert_comparison)]
+#![allow(clippy::collapsible_if, clippy::cognitive_complexity)]
 #![recursion_limit = "512"]
 
 mod cmd;

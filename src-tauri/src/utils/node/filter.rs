@@ -1,6 +1,9 @@
 /// 识别广告/假节点（与前端 `src/utils/node.ts::isDummyNode` 及通用解析链路同源对齐）：
 /// URL/英文广告词匹配子串；中文广告短语先剥除包裹符号与通用前缀后再做前缀匹配，防止误杀正常节点。
 pub fn is_dummy_node(name: &str) -> bool {
+    if name.trim().is_empty() {
+        return true;
+    }
     let lower = name.to_lowercase();
     // 高置信度：包含 URL scheme 或明确的英文广告词
     if lower.contains("http://")

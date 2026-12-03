@@ -106,8 +106,6 @@
         "processTerminated": "Proceso de validación terminado"
       },
       "script": {
-        "syntaxError": "Error de sintaxis en el script. Los cambios se han deshecho",
-        "missingMain": "Error en el script. Los cambios se han deshecho",
         "fileNotFound": "Archivo no encontrado. Los cambios se han deshecho",
         "fileError": "Error en el archivo de script. Los cambios se han deshecho"
       },

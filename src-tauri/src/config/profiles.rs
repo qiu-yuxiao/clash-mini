@@ -107,7 +107,7 @@ impl IProfiles {
         help::save_yaml(&dirs::profiles_path()?, self, Some("# Profiles Config for Clash Verge"))
     }
 
-    /// 只修改current，valid和chain
+    /// 只修改 current
     pub fn patch_config(&mut self, patch: &Self) {
         if self.items.is_none() {
             self.items = Some(vec![]);
@@ -577,6 +577,17 @@ pub async fn profiles_append_item_safe(item: &mut PrfItem) -> Result<()> {
         .await
         .with_data_modify(|mut profiles| async move {
             profiles.append_item(item).await?;
+            Ok((profiles, ()))
+        })
+        .await
+}
+
+pub async fn profiles_append_and_save_item_safe(item: &mut PrfItem) -> Result<()> {
+    Config::profiles()
+        .await
+        .with_data_modify(|mut profiles| async move {
+            profiles.append_item(item).await?;
+            profiles.save_file()?;
             Ok((profiles, ()))
         })
         .await

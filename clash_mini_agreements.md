@@ -363,7 +363,7 @@ Clash Mini 是一款聚焦轻量、低内存、高连续性与 3D 拟物美学�
 
 ### 6.2 用户输入 URL 严格校验与 SSRF 防护
 
-外部链接唤起仅限 `http://`/`https://`；订阅请求由独立 SSRF 防护模块 [utils/network/ssrf.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/utils/network/ssrf.rs) 实施三层防护：① `validate_url_no_ssrf` 拦截单标签主机、保留内网后缀、回环/私网/链路本地/ULA/IPv4-mapped IP（本地解析失败允许交由 `10801` 代理回退链解析）；② 直连路径挂载连接期异步 `SsrfSafeDnsResolver` 防 DNS Rebinding TOCTOU；③ 直连与代理双路对 `30x` 重定向每跳复验（`config/prfitem/` 与 `utils/network/` 解除反向依赖）。
+外部链接唤起仅限 `http://`/`https://`；订阅请求由独立 SSRF 防护模块 [utils/network/ssrf.rs](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/src-tauri/src/utils/network/ssrf.rs) 实施三层防护：① `validate_url_no_ssrf` 拦截单标签主机、保留内网后缀、回环/私网/CGNAT（`100.64.0.0/10`）/组播/`0.0.0.0/8`/`240.0.0.0/4`/链路本地/ULA/`fec0::/10`/IPv4-mapped IP（显式豁免 TUN Fake-IP `198.18.0.0/16` 与 `2001:2::/64`；本地解析失败允许交由 `10801` 代理回退链解析）；② 直连路径挂载连接期异步 `SsrfSafeDnsResolver` 防 DNS Rebinding TOCTOU；③ 直连与代理双路对 `30x` 重定向每跳复验（`config/prfitem/` 与 `utils/network/` 解除反向依赖）。
 
 ### 6.3 安全解压与强制校验机制（单文件直写暂存）
 
@@ -392,7 +392,7 @@ Clash Mini 是一款聚焦轻量、低内存、高连续性与 3D 拟物美学�
 
 ### 7.3 订阅导入等待、失败传播与 Provider 刷新协同
 
-新订阅导入或重载后每 `1.5s` 轮询检查直到 `PROXY` 组出现真实有效节点，随即直写刷新前端本地缓存消除首屏延迟；URL Scheme 深链入口（`resolve/scheme.rs`）以 `info` 级别记录脱敏后的深链入口及导入结果（`uid`/`name`），并在主窗口不可见（含轻量模式/最小化/未就绪）时同步通过 13 语种 Win32 原生托盘气泡通知订阅解析、保存、下载或配置应用成败（不误绕过前端窗口通知）；远程更新链（`perform_profile_update` / `update_profile`）在三阶段下载全部失败或配置校验出错时必须向调用方传播 `Err`（阻断空重载与假成功提示，并触发 `Timer::finish_task` -> `compute_next_schedule_minutes` 进入 `2` 分钟快速重试）；三阶段下载全败对外统一经 13 语种 `withClashProxyFailed` 前缀展示脱敏详情（后台定时触发发 `update_failed_even_with_clash` 事件，手动更新由前端直接消费错误前缀渲染，零硬编码中文与重复弹窗）。
+新订阅导入或重载后每 `1.5s` 轮询检查直到 `PROXY` 组出现真实有效节点，随即直写刷新前端本地缓存消除首屏延迟；普通订阅导入（`import_profile`）与 URL Scheme 深链入口（`resolve/scheme.rs`）统一经 `profiles_append_and_save_item_safe` 在同一 `with_data_modify` 事务内完成节点追加与 `profiles.yaml` 写盘，落盘失败则不提交内存状态并向上返回 `Err`（杜绝幽灵配置），同时深链入口以 `info` 级别记录脱敏后的深链入口及导入结果（`uid`/`name`），并在主窗口不可见（含轻量模式/最小化/未就绪）时同步通过 13 语种 Win32 原生托盘气泡通知订阅解析、保存、下载或配置应用成败（不误绕过前端窗口通知）；远程更新链（`perform_profile_update` / `update_profile`）在三阶段下载全部失败或配置校验出错时必须向调用方传播 `Err`（阻断空重载与假成功提示，并触发 `Timer::finish_task` -> `compute_next_schedule_minutes` 进入 `2` 分钟快速重试）；三阶段下载全败对外统一经 13 语种 `withClashProxyFailed` 前缀展示脱敏详情（后台定时触发发 `update_failed_even_with_clash` 事件，手动更新由前端直接消费错误前缀渲染，零硬编码中文与重复弹窗）。
 
 ### 7.4 订阅管理与右键上下文菜单
 
@@ -467,7 +467,7 @@ flowchart LR
 
 ### 8.8 前端单测基线与最小覆盖
 
-采用无 GUI `vitest`（`vitest.config.mts`，`environment: node`）运行 **`pnpm test`**，当前包含 14 个纯逻辑回归测试套件，锁定节点过滤、假节点/横幅识别、延迟真源与快照回滚、WS 指数退避、流量解析、窗口尺寸/快捷键、弹窗样式、客户端升级重试、订阅与路径控制不变式。
+采用无 GUI `vitest`（`vitest.config.mts`，`environment: node`）运行 **`pnpm test`**，当前包含 15 个纯逻辑回归测试套件（含跨前/后端共享契约互测集 `tests/contracts/fe-be-parity.json`），锁定节点过滤、假节点/横幅识别、延迟真源与快照回滚、WS 指数退避、流量解析、窗口尺寸/快捷键、弹窗样式、客户端升级重试、订阅与路径控制不变式。
 
 ### 8.9 用户可见文案 i18n 硬约束
 

@@ -476,7 +476,11 @@ export async function exportDiagnosticBundle() {
 
 /** 在系统文件管理器中打开并高亮选中目标文件 */
 export async function showInFolder(path: string) {
-  return invoke<void>('show_in_folder', { path })
+  return withIpcTimeout(
+    invoke<void>('show_in_folder', { path }),
+    10_000,
+    'showInFolder',
+  )
 }
 
 // 获取当前运行模式

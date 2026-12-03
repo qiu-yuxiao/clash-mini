@@ -29,6 +29,5 @@ pub async fn patch_clash_mode(payload: String) -> CmdResult {
 
 #[tauri::command]
 pub async fn get_clash_logs() -> CmdResult<Vec<CompactString>> {
-    let logs = CoreManager::global().get_clash_logs().await.unwrap_or_default();
-    Ok(logs)
+    CoreManager::global().get_clash_logs().await.stringify_err()
 }

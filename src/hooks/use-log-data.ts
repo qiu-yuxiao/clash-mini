@@ -132,15 +132,19 @@ export const useLogData = () => {
           if (hasLoadedInitialLogsRef.current) {
             return
           }
-          const logs = await getClashLogs()
-          hasLoadedInitialLogsRef.current = true
-          if (isMounted()) {
-            next(null, (current) => {
-              if (!current || current.length === 0) {
-                return clampLogs(filterLogsByLevel(logs, allowedTypes))
-              }
-              return current
-            })
+          try {
+            const logs = await getClashLogs()
+            hasLoadedInitialLogsRef.current = true
+            if (isMounted()) {
+              next(null, (current) => {
+                if (!current || current.length === 0) {
+                  return clampLogs(filterLogsByLevel(logs, allowedTypes))
+                }
+                return current
+              })
+            }
+          } catch (err) {
+            console.warn('[useLogData] 加载初始内核日志失败:', err)
           }
         },
         cleanup: clearFlushTimer,

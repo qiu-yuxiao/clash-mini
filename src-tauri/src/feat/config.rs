@@ -73,7 +73,6 @@ pub async fn patch_clash(patch: &Mapping) -> Result<()> {
             // 失败：丢弃 clash 配置的 draft，恢复到修改前的状态
             // 由于我们没有提前 apply，已提交的配置仍然是旧值，只需 discard draft 即可
             Config::clash().await.discard();
-            let _ = old_config;
             Err(err)
         }
     }

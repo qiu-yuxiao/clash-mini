@@ -838,8 +838,6 @@ export const translationKeys = [
   'shared.feedback.validation.config.bootFailed',
   'shared.feedback.validation.config.coreChangeFailed',
   'shared.feedback.validation.config.processTerminated',
-  'shared.feedback.validation.script.syntaxError',
-  'shared.feedback.validation.script.missingMain',
   'shared.feedback.validation.script.fileNotFound',
   'shared.feedback.validation.script.fileError',
   'shared.feedback.validation.yaml.syntaxError',

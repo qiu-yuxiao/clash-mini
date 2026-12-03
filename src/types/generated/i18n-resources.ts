@@ -1336,8 +1336,6 @@ export interface TranslationResources {
           script: {
             fileError: string
             fileNotFound: string
-            missingMain: string
-            syntaxError: string
           }
           yaml: {
             generalError: string

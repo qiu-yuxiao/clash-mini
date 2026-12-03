@@ -93,9 +93,7 @@ export async function closeStaleProxyConnections(
       shouldCloseStaleProxyConnection(conn.chains ?? [], targetNode, groupName),
     )
     if (staleConns.length === 0) return 0
-    await Promise.allSettled(
-      staleConns.map((conn) => closeConnectionWithTimeout(conn.id)),
-    )
+    await closeConnectionsByIds(staleConns.map((conn) => conn.id))
     return staleConns.length
   } catch (err) {
     console.warn('[MihomoApi] closeStaleProxyConnections failed:', err)

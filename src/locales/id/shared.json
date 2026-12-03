@@ -106,8 +106,6 @@
         "processTerminated": "Proses validasi dihentikan"
       },
       "script": {
-        "syntaxError": "Kesalahan sintaks skrip, perubahan dibatalkan",
-        "missingMain": "Kesalahan skrip, perubahan dibatalkan",
         "fileNotFound": "File tidak ditemukan, perubahan dibatalkan",
         "fileError": "Kesalahan file skrip, perubahan dibatalkan"
       },

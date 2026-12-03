@@ -106,8 +106,6 @@
         "processTerminated": "설정 검증 프로세스 종료됨"
       },
       "script": {
-        "syntaxError": "스크립트 구문 오류",
-        "missingMain": "스크립트 메인 없음",
         "fileNotFound": "파일을 찾을 수 없음",
         "fileError": "스크립트 파일 오류"
       },

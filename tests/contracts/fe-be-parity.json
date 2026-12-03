@@ -1,0 +1,156 @@
+{
+  "delayThresholds": {
+    "minMs": 30,
+    "maxMs": 5000
+  },
+  "matchNodeFilter": [
+    { "name": "", "filter": "", "expected": true },
+    { "name": "日本 01", "filter": "   ", "expected": true },
+    { "name": "日本 01", "filter": "- ! | ｜", "expected": true },
+    { "name": "Japan Tokyo 01", "filter": "tokyo", "expected": true },
+    { "name": "日本 01", "filter": "日本", "expected": true },
+    { "name": "香港 01", "filter": "日本", "expected": false },
+    { "name": "日本 东京 01", "filter": "日本 东京", "expected": true },
+    { "name": "日本 大阪 01", "filter": "日本 东京", "expected": false },
+    { "name": "新加坡 01", "filter": "日本|新加坡", "expected": true },
+    { "name": "新加坡 01", "filter": "日本 ｜ 新加坡", "expected": true },
+    { "name": "美国 01", "filter": "日本 | 新加坡", "expected": false },
+    { "name": "日本 01", "filter": "日本 -倍率", "expected": true },
+    { "name": "日本 2x 倍率", "filter": "日本 -倍率", "expected": false },
+    { "name": "香港 01", "filter": "!香港", "expected": false },
+    { "name": "香港 01", "filter": "！香港", "expected": false },
+    {
+      "name": "新加坡 01",
+      "filter": "日本|新加坡 -香港 !测试",
+      "expected": true
+    }
+  ],
+  "isIncompleteFilterInput": [
+    { "filter": "", "expected": true },
+    { "filter": "   ", "expected": true },
+    { "filter": "-", "expected": true },
+    { "filter": "!", "expected": true },
+    { "filter": "！", "expected": true },
+    { "filter": "|", "expected": true },
+    { "filter": "日本|", "expected": true },
+    { "filter": "日本｜", "expected": true },
+    { "filter": "日本 -", "expected": true },
+    { "filter": "-香港|-", "expected": true },
+    { "filter": "日本 !", "expected": true },
+    { "filter": "日本 ！", "expected": true },
+    { "filter": "hk-", "expected": false },
+    { "filter": "日本", "expected": false },
+    { "filter": "日本|新加坡 -香港", "expected": false },
+    { "filter": "-香港", "expected": false }
+  ],
+  "hasRegionHint": [
+    { "name": "🇯🇵 Tokyo 01", "expected": true },
+    { "name": "香港 01", "expected": true },
+    { "name": "日本 IPLC", "expected": true },
+    { "name": "US 01", "expected": true },
+    { "name": "us-01", "expected": true },
+    { "name": "CN2 GIA", "expected": true },
+    { "name": "", "expected": false },
+    { "name": "campus-wifi", "expected": false },
+    { "name": "focus-node", "expected": false },
+    { "name": "官网: sub.example.com", "expected": false }
+  ],
+  "isDummyNode": [
+    { "name": "", "expected": true },
+    { "name": "   ", "expected": true },
+    { "name": "剩余流量：100G", "expected": true },
+    { "name": "过期时间：2026-12-31", "expected": true },
+    { "name": "（购买入口）", "expected": true },
+    { "name": "节点-购买入口", "expected": true },
+    { "name": "Account Expire in 10 days", "expected": true },
+    { "name": "官网: sub.example.com", "expected": true },
+    { "name": "套餐状态: 剩余 120 GB", "expected": true },
+    { "name": "香港 01", "expected": false },
+    { "name": "🇯🇵 日本 东京 02", "expected": false },
+    { "name": "US-01 100GB", "expected": false }
+  ],
+  "shouldCloseStaleProxyConnection": [
+    {
+      "chains": ["日本1", "PROXY"],
+      "group": "PROXY",
+      "target": "新加坡1",
+      "expected": true
+    },
+    {
+      "chains": ["新加坡1", "PROXY"],
+      "group": "PROXY",
+      "target": "新加坡1",
+      "expected": false
+    },
+    {
+      "chains": ["DIRECT"],
+      "group": "PROXY",
+      "target": "新加坡1",
+      "expected": false
+    },
+    {
+      "chains": ["REJECT"],
+      "group": "PROXY",
+      "target": "新加坡1",
+      "expected": false
+    },
+    {
+      "chains": ["日本1", "PROXY"],
+      "group": "PROXY",
+      "target": "DIRECT",
+      "expected": false
+    },
+    {
+      "chains": ["日本1", "PROXY"],
+      "group": "PROXY",
+      "target": "REJECT",
+      "expected": false
+    },
+    {
+      "chains": ["日本1", "PROXY"],
+      "group": "PROXY",
+      "target": "GLOBAL",
+      "expected": false
+    },
+    {
+      "chains": ["日本1", "PROXY"],
+      "group": "PROXY",
+      "target": "  ",
+      "expected": false
+    },
+    {
+      "chains": ["中转A", "日本1", "PROXY"],
+      "group": "PROXY",
+      "target": "新加坡1",
+      "expected": true
+    },
+    {
+      "chains": ["中转A", "新加坡1", "PROXY"],
+      "group": "PROXY",
+      "target": "新加坡1",
+      "expected": false
+    }
+  ],
+  "extractDeepLinkSubscriptionUrl": [
+    {
+      "input": "clash://install-config?url=https%3A%2F%2Fexample.com%2Fsub%3Ftoken%3Dabc&name=Test",
+      "expected": "https://example.com/sub?token=abc"
+    },
+    {
+      "input": "clash-mini://install-config?url=https://example.com/sub?a=1&b=2&name=Demo",
+      "expected": "https://example.com/sub?a=1&b=2"
+    },
+    {
+      "input": "clash-verge://install-config?url=https%3A%2F%2Fexample.com%2Fv1",
+      "expected": "https://example.com/v1"
+    },
+    {
+      "input": "https://example.com/sub",
+      "expected": null
+    },
+    {
+      "input": "clash://install-config?name=NoUrl",
+      "expected": null
+    }
+  ]
+}

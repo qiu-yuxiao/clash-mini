@@ -182,6 +182,16 @@ pub(super) fn should_seed_boot_probe_failure(active_node: Option<&str>, outcome:
         .any(|(name, delay)| name != active && is_valid_probe_delay(*delay))
 }
 
+fn reset_failover_tracking(
+    consecutive_fails: &mut u32,
+    is_retry_mode: &mut bool,
+    recent_brownout_episodes: &mut Vec<Instant>,
+) {
+    *consecutive_fails = 0;
+    *is_retry_mode = false;
+    recent_brownout_episodes.clear();
+}
+
 /// 启动全局后台节点监测常驻线程（运行于独立守护运行时 `DAEMON_RUNTIME`，带 panic 自愈监督）
 pub fn start_background_monitor() {
     let handle = AsyncHandler::spawn_daemon_supervised("background_monitor", Type::Lightweight, move || async move {
@@ -315,9 +325,11 @@ pub fn start_background_monitor() {
             let pending_manual_ts = LAST_MANUAL_NODE_SWITCH.lock().take();
             if let Some(manual_ts) = pending_manual_ts {
                 last_node_change_time = Some(manual_ts);
-                consecutive_fails = 0;
-                is_retry_mode = false;
-                recent_brownout_episodes.clear();
+                reset_failover_tracking(
+                    &mut consecutive_fails,
+                    &mut is_retry_mode,
+                    &mut recent_brownout_episodes,
+                );
             }
 
             let current_profile = match get_current_profile_uid().await {
@@ -361,9 +373,11 @@ pub fn start_background_monitor() {
 
             if !was_online && is_online {
                 logging!(info, Type::Lightweight, "[后台监测] 检测到网络连接已恢复，重置失败计数");
-                consecutive_fails = 0;
-                is_retry_mode = false;
-                recent_brownout_episodes.clear();
+                reset_failover_tracking(
+                    &mut consecutive_fails,
+                    &mut is_retry_mode,
+                    &mut recent_brownout_episodes,
+                );
 
                 // 【S3 统一裁决】物理网络恢复只说明链路可用，不构成节点故障证据。
                 // 旧实现在此凭一次 `evaluate_failover != NoAction` 就立即自愈（绕过连续 2 次判定），
@@ -464,9 +478,11 @@ pub fn start_background_monitor() {
                 let mid_manual_ts = LAST_MANUAL_NODE_SWITCH.lock().take();
                 if let Some(manual_ts) = mid_manual_ts {
                     last_node_change_time = Some(manual_ts);
-                    consecutive_fails = 0;
-                    is_retry_mode = false;
-                    recent_brownout_episodes.clear();
+                    reset_failover_tracking(
+                        &mut consecutive_fails,
+                        &mut is_retry_mode,
+                        &mut recent_brownout_episodes,
+                    );
                 }
                 if Some(&active_node_name) != last_active_node.as_ref() {
                     logging!(
@@ -491,9 +507,11 @@ pub fn start_background_monitor() {
                         last_node_change_time = Some(Instant::now());
                     }
                     if had_prev_node {
-                        consecutive_fails = 0;
-                        is_retry_mode = false;
-                        recent_brownout_episodes.clear();
+                        reset_failover_tracking(
+                            &mut consecutive_fails,
+                            &mut is_retry_mode,
+                            &mut recent_brownout_episodes,
+                        );
                     }
                 }
 
@@ -513,6 +531,8 @@ pub fn start_background_monitor() {
                                 }
                                 consecutive_fails = 0;
                                 is_retry_mode = false;
+                                // 有意保留 `recent_brownout_episodes`（仅由 600s 窗口自动淘汰）：
+                                // 否则单次短时闪断后若暂时恢复，BUG-412 间歇黑洞滑窗计数会被清零而永远无法触发。
                                 auto_select_fail_count = 0;
                                 api_dead_heal_fail_count = 0;
                                 emit_network_health_notice("network_health::ok");
@@ -545,9 +565,11 @@ pub fn start_background_monitor() {
                                         "[后台监测] 活跃节点检测异常 ({:?})，当前处于切换宽限期，不计入连续失败",
                                         verdict
                                     );
-                                    consecutive_fails = 0;
-                                    is_retry_mode = false;
-                                    recent_brownout_episodes.clear();
+                                    reset_failover_tracking(
+                                        &mut consecutive_fails,
+                                        &mut is_retry_mode,
+                                        &mut recent_brownout_episodes,
+                                    );
                                 } else {
                                     consecutive_fails += 1;
                                     is_retry_mode = true;
@@ -574,9 +596,11 @@ pub fn start_background_monitor() {
                                         brownout_episodes,
                                     }) == SelfHealDecision::Allow
                                     {
-                                        consecutive_fails = 0;
-                                        is_retry_mode = false;
-                                        recent_brownout_episodes.clear();
+                                        reset_failover_tracking(
+                                            &mut consecutive_fails,
+                                            &mut is_retry_mode,
+                                            &mut recent_brownout_episodes,
+                                        );
 
                                         logging!(
                                             info,

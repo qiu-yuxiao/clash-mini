@@ -106,8 +106,6 @@
         "processTerminated": "The validation process has been terminated."
       },
       "script": {
-        "syntaxError": "Script syntax error, changes reverted",
-        "missingMain": "Script error, changes reverted",
         "fileNotFound": "File missing, changes reverted",
         "fileError": "Script file error, changes reverted"
       },

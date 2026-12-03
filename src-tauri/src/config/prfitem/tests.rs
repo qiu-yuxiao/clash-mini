@@ -207,13 +207,21 @@ fn test_validate_url_no_ssrf_blocks_internal_and_mapped_ips() {
         "http://router.local/sub",
         "http://nas.lan/sub",
         "http://127.0.0.1:7890/sub",
+        "http://0.0.0.1/sub",
+        "http://100.64.0.1/sub",
+        "http://100.100.100.200/latest/meta-data/",
         "http://192.168.1.1/sub",
         "http://169.254.169.254/latest/meta-data/",
+        "http://224.0.0.1/sub",
+        "http://240.0.0.1/sub",
         "http://[::1]:8080/sub",
         "http://[fd00::1]/sub",
         "http://[fe80::1]/sub",
+        "http://[fec0::1]/sub",
+        "http://[ff02::1]/sub",
         "http://[::ffff:127.0.0.1]:8080/sub",
         "http://[::ffff:10.0.0.1]/sub",
+        "http://[::ffff:100.64.0.1]/sub",
     ];
     for raw in blocked_urls {
         let parsed = Url::parse(raw).unwrap();
@@ -223,9 +231,13 @@ fn test_validate_url_no_ssrf_blocks_internal_and_mapped_ips() {
         );
     }
 
-    // 公网 IP 与本地无法直连解析但语法合法的公网订阅域名应放行（由代理链路拉取）
+    // 公网 IP、TUN Fake-IP 网段（198.18.0.0/16 与 2001:2::/64）及本地无法直连解析但语法合法的公网订阅域名应放行
     let allowed_ip = Url::parse("https://1.1.1.1/sub").unwrap();
     assert!(validate_url_no_ssrf(&allowed_ip).is_ok());
+    let allowed_fake_ip_v4 = Url::parse("https://198.18.0.10/sub").unwrap();
+    assert!(validate_url_no_ssrf(&allowed_fake_ip_v4).is_ok());
+    let allowed_fake_ip_v6 = Url::parse("https://[2001:2::10]/sub").unwrap();
+    assert!(validate_url_no_ssrf(&allowed_fake_ip_v6).is_ok());
     let unresolvable_public = Url::parse("https://sub.nonexistent-airport-domain-test.example/api/v1").unwrap();
     assert!(validate_url_no_ssrf(&unresolvable_public).is_ok());
 }

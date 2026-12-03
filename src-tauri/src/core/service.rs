@@ -565,42 +565,45 @@ impl ServiceManager {
         self.run_operation(self.apply_service_status(status)).await
     }
 
+    async fn execute_service_action(
+        &self,
+        operation: impl FnOnce() -> Result<()> + Send + 'static,
+        label: &'static str,
+    ) -> Result<()> {
+        run_service_command(operation, label).await?;
+        wait_for_service_ipc(self).await?;
+        stop_autostarted_service_core_if_sidecar().await;
+        Ok(())
+    }
+
     async fn apply_service_status(&self, status: ServiceStatus) -> Result<()> {
         self.set_status(status.clone());
         match status {
             ServiceStatus::Ready => logging!(info, Type::Service, "服务就绪，直接启动"),
             ServiceStatus::StartRequired => {
                 logging!(info, Type::Service, "执行启动服务流程");
-                run_service_command(start_service, "start service").await?;
-                wait_for_service_ipc(self).await?;
-                stop_autostarted_service_core_if_sidecar().await;
+                self.execute_service_action(start_service, "start service").await?;
             }
             ServiceStatus::ReinstallRequired => {
                 logging!(info, Type::Service, "服务需要重装，执行重装流程");
-                run_service_command(reinstall_service, "reinstall service").await?;
-                wait_for_service_ipc(self).await?;
-                stop_autostarted_service_core_if_sidecar().await;
+                self.execute_service_action(reinstall_service, "reinstall service")
+                    .await?;
             }
             ServiceStatus::InstallRequired => match inspect_service_registration_async().await {
                 ScmServiceRegistration::InstalledAndEnabled => {
                     logging!(info, Type::Service, "服务已安装但未运行，转换为启动服务");
                     self.set_status(ServiceStatus::StartRequired);
-                    run_service_command(start_service, "start service").await?;
-                    wait_for_service_ipc(self).await?;
-                    stop_autostarted_service_core_if_sidecar().await;
+                    self.execute_service_action(start_service, "start service").await?;
                 }
                 ScmServiceRegistration::DisabledOrBroken => {
                     logging!(info, Type::Service, "检测到服务已禁用或文件缺失，转换为重装服务");
                     self.set_status(ServiceStatus::ReinstallRequired);
-                    run_service_command(reinstall_service, "reinstall service").await?;
-                    wait_for_service_ipc(self).await?;
-                    stop_autostarted_service_core_if_sidecar().await;
+                    self.execute_service_action(reinstall_service, "reinstall service")
+                        .await?;
                 }
                 ScmServiceRegistration::NotInstalled => {
                     logging!(info, Type::Service, "需要安装服务，执行安装流程");
-                    run_service_command(install_service, "install service").await?;
-                    wait_for_service_ipc(self).await?;
-                    stop_autostarted_service_core_if_sidecar().await;
+                    self.execute_service_action(install_service, "install service").await?;
                 }
             },
             ServiceStatus::Unavailable(reason) => {

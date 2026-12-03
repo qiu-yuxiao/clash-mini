@@ -28,8 +28,6 @@ pub enum ValidationErrorKind {
     FileRead,
     YamlSyntax,
     YamlMapping,
-    ScriptSyntax,
-    ScriptMissingMain,
     CoreRejected,
     ProcessTerminated,
     Timeout,
@@ -43,10 +41,6 @@ impl ValidationErrorKind {
             Self::FileMissing
         } else if lower.contains("failed to read") || lower.contains("无法读取") {
             Self::FileRead
-        } else if lower.contains("script must contain a main function") {
-            Self::ScriptMissingMain
-        } else if lower.contains("script syntax error") {
-            Self::ScriptSyntax
         } else if lower.contains("mapping values are not allowed")
             || lower.contains("failed to transform to yaml mapping")
             || lower.contains("failed to apply merge")
@@ -512,8 +506,6 @@ const fn notice_key(kind: ValidationErrorKind, target: ValidationNoticeTarget) -
             ValidationNoticeTarget::Script => "config_validate::script_error",
             ValidationNoticeTarget::Runtime => "config_validate::yaml_mapping_error",
         },
-        ValidationErrorKind::ScriptSyntax => "config_validate::script_syntax_error",
-        ValidationErrorKind::ScriptMissingMain => "config_validate::script_missing_main",
         ValidationErrorKind::ProcessTerminated => "config_validate::process_terminated",
         ValidationErrorKind::CoreRejected | ValidationErrorKind::Timeout => "config_validate::error",
     }

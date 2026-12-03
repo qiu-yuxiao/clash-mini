@@ -106,8 +106,6 @@
         "processTerminated": "驗證程序被終止"
       },
       "script": {
-        "syntaxError": "指令碼語法錯誤，變更已撤銷",
-        "missingMain": "指令碼錯誤，變更已撤銷",
         "fileNotFound": "檔案遺失，變更已撤銷",
         "fileError": "指令碼檔案錯誤，變更已撤銷"
       },

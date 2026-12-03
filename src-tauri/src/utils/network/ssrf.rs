@@ -1,11 +1,26 @@
 use anyhow::{Result, bail};
 use tauri::Url;
 
-/// 校验单个 IP 地址是否属于禁止访问的回环 / 私网 / 链路本地 / 唯一本地 / IPv4 映射私网地址（BUG-327）
+/// 校验单个 IP 地址是否属于禁止访问的回环 / 私网 / CGNAT / 组播 / 保留 / 链路本地 / 唯一本地 / IPv4 映射私网地址（BUG-327）
 pub(crate) fn check_disallowed_ssrf_ip(ip: std::net::IpAddr) -> Result<()> {
     let check_v4 = |ipv4: std::net::Ipv4Addr| -> Result<()> {
-        if ipv4.is_loopback() || ipv4.is_private() || ipv4.is_unspecified() || ipv4.is_link_local() {
-            bail!("cannot fetch subscription from private/loopback IP");
+        let octets = ipv4.octets();
+        let is_this_network = octets[0] == 0;
+        let is_cgnat = octets[0] == 100 && (octets[1] & 0xc0) == 64;
+        let is_reserved_e = octets[0] >= 240;
+        // 注意：严禁屏蔽 198.18.0.0/15，因为 Clash Mini TUN 使用 `fake-ip-range: 198.18.0.1/16`，
+        // TUN 开启期间系统 DNS 解析公网订阅域名会返回 198.18.x.x。
+        if ipv4.is_loopback()
+            || ipv4.is_private()
+            || ipv4.is_unspecified()
+            || ipv4.is_link_local()
+            || ipv4.is_multicast()
+            || ipv4.is_broadcast()
+            || is_this_network
+            || is_cgnat
+            || is_reserved_e
+        {
+            bail!("cannot fetch subscription from private/loopback/reserved IP");
         }
         Ok(())
     };
@@ -16,12 +31,14 @@ pub(crate) fn check_disallowed_ssrf_ip(ip: std::net::IpAddr) -> Result<()> {
             if let Some(mapped_v4) = ipv6.to_ipv4_mapped() {
                 check_v4(mapped_v4)?;
             }
-            if ipv6.is_loopback() || ipv6.is_unspecified() {
-                bail!("cannot fetch subscription from loopback IP");
+            if ipv6.is_loopback() || ipv6.is_unspecified() || ipv6.is_multicast() {
+                bail!("cannot fetch subscription from loopback/multicast IP");
             }
             let segments = ipv6.segments();
-            // 链路本地地址 (fe80::/10) 与唯一本地地址 ULA (fc00::/7)
-            if (segments[0] & 0xffc0) == 0xfe80 || (segments[0] & 0xfe00) == 0xfc00 {
+            // 链路本地地址 (fe80::/10)、唯一本地地址 ULA (fc00::/7) 与已废弃站点本地地址 (fec0::/10)
+            // 注意：严禁屏蔽 2001:2::/64（TUN `fake-ip-range6`）。
+            if (segments[0] & 0xffc0) == 0xfe80 || (segments[0] & 0xfe00) == 0xfc00 || (segments[0] & 0xffc0) == 0xfec0
+            {
                 bail!("cannot fetch subscription from local/link-local IP");
             }
             Ok(())

@@ -106,8 +106,6 @@
         "processTerminated": "Doğrulama işlemi sonlandırıldı."
       },
       "script": {
-        "syntaxError": "Betik sözdizimi hatası, değişiklikler geri alındı",
-        "missingMain": "Betik hatası, değişiklikler geri alındı",
         "fileNotFound": "Dosya eksik, değişiklikler geri alındı",
         "fileError": "Betik dosyası hatası, değişiklikler geri alındı"
       },

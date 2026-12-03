@@ -1492,3 +1492,123 @@ fn test_boot_observation_grace_and_dead_persisted_exit_seed() {
     );
     assert!(!should_seed_boot_probe_failure(Some("新加坡5"), &non_live));
 }
+
+#[test]
+fn test_fe_be_parity_contract() {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct DelayThresholdsContract {
+        min_ms: u32,
+        max_ms: u32,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct MatchNodeFilterCase {
+        name: String,
+        filter: String,
+        expected: bool,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct IncompleteFilterCase {
+        filter: String,
+        expected: bool,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct NameBoolCase {
+        name: String,
+        expected: bool,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct StaleConnectionCase {
+        chains: Vec<String>,
+        group: String,
+        target: String,
+        expected: bool,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct DeepLinkCase {
+        input: String,
+        expected: Option<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct FeBeParityContract {
+        delay_thresholds: DelayThresholdsContract,
+        match_node_filter: Vec<MatchNodeFilterCase>,
+        is_incomplete_filter_input: Vec<IncompleteFilterCase>,
+        has_region_hint: Vec<NameBoolCase>,
+        is_dummy_node: Vec<NameBoolCase>,
+        should_close_stale_proxy_connection: Vec<StaleConnectionCase>,
+        extract_deep_link_subscription_url: Vec<DeepLinkCase>,
+    }
+
+    let contract: FeBeParityContract =
+        serde_json::from_str(include_str!("../../../../tests/contracts/fe-be-parity.json")).unwrap();
+
+    assert_eq!(super::NODE_DELAY_MIN_MS, contract.delay_thresholds.min_ms);
+    assert_eq!(super::NODE_DELAY_MAX_MS, contract.delay_thresholds.max_ms);
+    assert_eq!(
+        crate::constants::timing::NODE_DELAY_MAX_MS,
+        contract.delay_thresholds.max_ms
+    );
+
+    for case in &contract.match_node_filter {
+        assert_eq!(
+            crate::utils::node::match_node_filter(&case.name, &case.filter),
+            case.expected,
+            "match_node_filter mismatch for name={:?}, filter={:?}",
+            case.name,
+            case.filter
+        );
+    }
+
+    for case in &contract.is_incomplete_filter_input {
+        assert_eq!(
+            crate::utils::node::is_incomplete_filter_input(&case.filter),
+            case.expected,
+            "is_incomplete_filter_input mismatch for filter={:?}",
+            case.filter
+        );
+    }
+
+    for case in &contract.has_region_hint {
+        assert_eq!(
+            crate::utils::node::has_region_hint(&case.name),
+            case.expected,
+            "has_region_hint mismatch for name={:?}",
+            case.name
+        );
+    }
+
+    for case in &contract.is_dummy_node {
+        assert_eq!(
+            crate::utils::node::is_dummy_node(&case.name),
+            case.expected,
+            "is_dummy_node mismatch for name={:?}",
+            case.name
+        );
+    }
+
+    for case in &contract.should_close_stale_proxy_connection {
+        assert_eq!(
+            should_close_stale_proxy_connection(&case.chains, &case.group, &case.target),
+            case.expected,
+            "should_close_stale_proxy_connection mismatch for target={:?}",
+            case.target
+        );
+    }
+
+    for case in &contract.extract_deep_link_subscription_url {
+        let actual = crate::utils::resolve::scheme::parse_scheme_subscription_url(&case.input).map(|(url, _)| url);
+        assert_eq!(
+            actual, case.expected,
+            "parse_scheme_subscription_url mismatch for input={:?}",
+            case.input
+        );
+    }
+}

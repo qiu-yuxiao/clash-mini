@@ -89,7 +89,11 @@ pub async fn get_proxy_addr(
         if provider_path.is_relative() {
             provider_path = app_dir.join(provider_path);
         }
-        if let Ok(provider_content) = tokio::fs::read_to_string(&provider_path).await
+        if let (Ok(canonical_app_dir), Ok(canonical_provider)) = (
+            tokio::fs::canonicalize(&app_dir).await,
+            tokio::fs::canonicalize(&provider_path).await,
+        ) && canonical_provider.starts_with(&canonical_app_dir)
+            && let Ok(provider_content) = tokio::fs::read_to_string(&canonical_provider).await
             && let Ok(provider_parsed) = serde_yaml_ng::from_str::<ProviderFileLookup>(&provider_content)
             && let Some(proxies) = provider_parsed.proxies
         {

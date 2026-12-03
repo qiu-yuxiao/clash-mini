@@ -11,7 +11,7 @@ import {
   resolveBatchCheckIntent,
 } from './node'
 
-// 本文件的断言必须与后端 `src-tauri/src/utils/node.rs` 的测试逐条对应。
+// 本文件的断言必须与后端 `src-tauri/src/utils/node/filter.rs` 的测试逐条对应。
 // 前后端判定不一致会直接造成「后端能选中、前端却隐藏」的节点，属于高危一致性问题。
 describe('isDummyNode 广告与说明假节点判定', () => {
   it('空字符串或无效名称判定为 dummy', () => {
