@@ -1,12 +1,12 @@
 {
   "version": "3.7.1",
-  "notes": "Clash Mini v3.7.1",
-  "pub_date": "2026-12-03T16:39:18Z",
+  "notes": "### 🛡️ 订阅持久化、边界安全与前/后端一致性加固（BUG-429）\n\n- **订阅与深链导入落盘原子化**：\n  - 新增 `profiles_append_and_save_item_safe`，在 `import_profile` 与 URL Scheme 深链导入中将节点追加与 `profiles.yaml` 写盘合并为同一原子事务；落盘失败时自动拒绝提交内存状态并向上明确报错，消除“界面可见、重启丢失”的幽灵配置隐患。\n- **SSRF 防护与本地 Provider 路径边界补全**：\n  - `ssrf.rs` 补充拦截 `0.0.0.0/8`、CGNAT `100.64.0.0/10`、`240.0.0.0/4`、组播/广播地址与 `fec0::/10`，同时显式豁免 TUN Fake-IP 网段（`198.18.0.0/16` 与 `2001:2::/64`）以保障 TUN 模式下远端订阅正常拉取；\n  - `get_proxy_addr` 对 `proxy-providers.*.path` 执行 `canonicalize` 校验，严格限定仅读取应用数据目录内文件。\n- **前/后端共享契约互测与假节点判定对齐**：\n  - 新增共享契约测试集 `tests/contracts/fe-be-parity.json`，由 `vitest` 与 `cargo test` 同步互测节点过滤、半输入态、地区识别、广告/说明假节点识别、测速阈值（30 ms/5000 ms）、切点旧连接清理及深链订阅解析，并统一修复空名称/纯空白节点此前仅前端拦截、后端未拦截的分叉。\n- **日志容错、前端并发一致性与静态门禁收紧**：\n  - `get_clash_logs` 不再静默吞错，前端 `useLogData` 在 WebSocket 建连初始化阶段通过 `try/catch` 隔离瞬时失败以免中断实时日志流；\n  - `closeStaleProxyConnections` 统一复用 `closeConnectionsByIds`（16 并发上限），修正端口校验提示文案为 `65535`，为 `showInFolder` 补齐 IPC 超时保护；\n  - 抽取自愈复位与服务安装/启动公共流程，清理 `chain_logs`/`ScriptSyntax`/`ScriptMissingMain` 等历史死代码，补齐 `clash-verge-draft`/`clash-verge-logging` 的 workspace lint 继承并收紧 `Draft::with_data_modify` 锁作用域。\n\n---",
+  "pub_date": "2026-12-03T16:54:42.501Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ3RzMkVJVXcwRVBya0pvNHJNNXVJYTZ6dzZESzEycEIrTWl5aWNIOGgxL0FIOW9PNDlPRG1UN040aEVzK1lDMzNzUjlsdlZBOElnVUpBTm9JeFhEN2N4WDI5c05odEFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTA1ODI0CWZpbGU6Q2xhc2ggTWluaV8zLjcuMF94NjQtc2V0dXAuZXhlCnNDZ2VKUzRocnIwTzdwMXNnTXk5NW9rRlRQaTBuNmtZc3JsWjNLK0plNHh4aEdHWVlZcWJ2eWlGZERmUXp6MGYzVjdJMEFhQ3RuUldYdC9ZUE5SUkFRPT0K",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ3RzMkVJVXcwRUZzQTdXWkdjOG9LbHFwQ1ROQmVnbVNVc0tJYTVUdGVKU2JnYnlJa3BxcktpWXBRNW80bkVIT1RDcDA3NEpIcGlMQVJRZWpZUFQ5NzVEMEpseDQ4bFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzE2ODE4CWZpbGU6Q2xhc2ggTWluaV8zLjcuMV94NjQtc2V0dXAuZXhlCkdQdXRQRWVZYTVVaEY4bHdJRmpXSEk1TndzRnpkV0ltTXp2UWhlYkkrWjBQOHhuajRJR2RGNkxteFJ6TzZZSjhKUmVXYU5DQkEyajN3M3RKcEd1a0JRPT0K",
       "url": "https://github.com/qiu-yuxiao/clash-mini/releases/download/v3.7.1/Clash.Mini_3.7.1_x64-setup.exe",
-      "size": 30025170
+      "size": 30022755
     }
   }
 }
