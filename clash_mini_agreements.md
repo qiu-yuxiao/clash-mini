@@ -209,6 +209,7 @@ Clash Mini 是一款聚焦轻量、低内存、高连续性与 3D 拟物美学�
 
 - **注册表实现**：通过 `tauri-plugin-autostart` 写入 `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`（支持系统自带启动页管理），不再使用 Windows 计划任务。
 - **启动无条件对账与双态迁移标记**：`resolve_setup_async` 在初始化配置后调用 `autostart::reconcile_on_startup()`，以 `verge.yaml` 为唯一真源对账重写（禁用前必须先检查 `is_enabled()` 避免误删报错）；UI 优先展示 `get_auto_launch_status` 真实注册表状态；`cleanup_legacy_scheduled_tasks()` 先核验 `%SystemRoot%\System32\Tasks\<name>` 存续再视需静默调用 `schtasks /Delete`（不提权不弹 UAC）：全部历史任务确认清除后写入 `done` 永久跳过，若遇普通权限无法删除的 Admin 级历史任务则写入 `pending_admin`（普通启动跳过避免子进程开销，待管理员启动或 NSIS 安装/卸载提权清理后转写 `done`）。
+- **冷启动状态顺序与 NSIS 升级保留契约**：`.setup(...)` 同步阶段必须在派生 `resolve_setup_async()` 之前完成 `init_platform(app)` 与 `resolve::init_signal()` 注册，且 `sysinfo` 读状态采用 `try_state` 非 panic 兜底；NSIS 安装/升级（含手动安装包先卸后装升级）保留 `HKCU\...\Run\Clash Mini`，仅在非升级彻底卸载（`$UpdateMode <> 1`）时移除。
 - **静默托盘启动判定**：`lightweight::should_enter_silent_tray_on_launch()`（`enable_silent_start && has_real_profile_items()`）统一覆盖 `--silent` 开机自启、手动冷启动及 `/commands/visible` 重复唤起，仅首次无真实配置时开窗完成向导。
 
 ### 2.11 错误边界分级与局部降级

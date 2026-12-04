@@ -1,3 +1,4 @@
+use clash_verge_logging::{Type, logging};
 use parking_lot::RwLock;
 use std::fmt::{Debug, Display};
 use sysinfo::System;
@@ -93,14 +94,28 @@ fn is_binary_admin() -> bool {
 
 #[inline]
 pub fn set_app_core_mode<R: Runtime>(app: &AppHandle<R>, mode: impl Into<String>) {
-    let platform_spec = app.state::<RwLock<Platform>>();
+    let Some(platform_spec) = app.try_state::<RwLock<Platform>>() else {
+        logging!(
+            warn,
+            Type::System,
+            "Platform state not yet initialized; skipping app_core_mode update"
+        );
+        return;
+    };
     let mut spec = platform_spec.write();
     spec.appinfo.app_core_mode = mode.into();
 }
 
 #[inline]
 pub fn is_current_app_handle_admin<R: Runtime>(app: &AppHandle<R>) -> bool {
-    let platform_spec = app.state::<RwLock<Platform>>();
+    let Some(platform_spec) = app.try_state::<RwLock<Platform>>() else {
+        logging!(
+            warn,
+            Type::System,
+            "Platform state not yet initialized; falling back to direct privilege check"
+        );
+        return is_binary_admin();
+    };
     let spec = platform_spec.read();
     spec.appinfo.app_is_admin
 }
@@ -123,4 +138,51 @@ pub fn init_platform<R: Runtime>(app: &tauri::App<R>) {
 #[tauri::command]
 pub fn app_is_admin(state: State<'_, RwLock<Platform>>) -> Result<bool, String> {
     Ok(state.inner().read().appinfo.app_is_admin)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    #[test]
+    fn setup_registers_platform_and_signal_before_async_and_marks_exit() {
+        let lib_src = include_str!("../lib.rs");
+        let setup_start = lib_src.find(".setup(|app|").expect("missing .setup block");
+        let setup_block = &lib_src[setup_start..];
+
+        let init_platform_pos = setup_block
+            .find("crate::utils::sysinfo::init_platform(app);")
+            .expect("missing init_platform(app)");
+        let init_signal_pos = setup_block
+            .find("resolve::init_signal();")
+            .expect("missing resolve::init_signal()");
+        let deep_links_pos = setup_block
+            .find("app_init::setup_deep_links(app);")
+            .expect("missing setup_deep_links(app)");
+        let setup_sync_pos = setup_block
+            .find("resolve::resolve_setup_sync();")
+            .expect("missing resolve_setup_sync()");
+        let setup_async_pos = setup_block
+            .find("resolve::resolve_setup_async();")
+            .expect("missing resolve_setup_async()");
+
+        assert!(init_platform_pos < deep_links_pos);
+        assert!(init_platform_pos < setup_sync_pos);
+        assert!(init_platform_pos < setup_async_pos);
+        assert!(init_signal_pos < deep_links_pos);
+        assert!(init_signal_pos < setup_sync_pos);
+        assert!(init_signal_pos < setup_async_pos);
+
+        let exit_branch_pos = lib_src
+            .find("tauri::RunEvent::Exit =>")
+            .expect("missing RunEvent::Exit");
+        let exit_branch = &lib_src[exit_branch_pos..];
+        let next_branch = exit_branch
+            .find("tauri::RunEvent::ExitRequested")
+            .expect("missing RunEvent::ExitRequested");
+        assert!(exit_branch[..next_branch].contains("set_is_exiting()"));
+
+        let sysinfo_src = include_str!("sysinfo.rs");
+        let prod_src = sysinfo_src.split("#[cfg(test)]").next().unwrap_or(sysinfo_src);
+        assert!(!prod_src.contains(".state::<RwLock<Platform>>()"));
+    }
 }

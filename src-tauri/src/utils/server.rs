@@ -192,6 +192,13 @@ pub fn embed_server() {
     AsyncHandler::spawn_daemon(move || async move {
         let visible = warp::path!("commands" / "visible").and_then(|| async {
             AsyncHandler::spawn_daemon(|| async {
+                if crate::core::handle::Handle::global().is_exiting() {
+                    return;
+                }
+                let _ = tokio::time::timeout(Duration::from_secs(5), resolve::wait_for_resolve_done()).await;
+                if crate::core::handle::Handle::global().is_exiting() {
+                    return;
+                }
                 // BUG-395：开启「启动时最小化」且已有订阅时，再次点击启动图标一律保持静默托盘驻留，
                 // 仅通过原生气泡提示而不弹出主窗口，防止露出窗口再关闭触发 360 关窗残留清理。
                 if lightweight::should_enter_silent_tray_on_launch().await {

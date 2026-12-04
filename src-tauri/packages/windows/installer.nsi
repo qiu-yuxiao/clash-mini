@@ -343,7 +343,12 @@ Function PageLeaveReinstall
     ${Else}
       ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
       ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
-      ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|} ; append /UPDATE
+      ; 自动更新（$UpdateMode = 1）或手动安装包覆盖升级/降级（$R0 <> 0，区别于同版本 $R0 = 0 选卸载）均传 /UPDATE，
+      ; 避免旧卸载器误删 HKCU Run 自启项与任务栏/开始菜单快捷方式固定（BUG-430）
+      ${If} $UpdateMode = 1
+      ${OrIf} $R0 <> 0
+        StrCpy $R1 "$R1 /UPDATE"
+      ${EndIf}
       ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
       StrCpy $R1 "$R1 _?=$4" ; append uninstall directory
       ExecWait '$R1' $0
@@ -975,14 +980,10 @@ Section Install
   Delete "$APPDATA\io.github.clash-mini.clash-mini\.window-state.json"
   RMDir /r "$LOCALAPPDATA\${BUNDLEID}\guard"
 
-  ; Clean legacy auto-launch registry entries
+  ; Clean legacy auto-launch registry entries (keep current HKCU "Clash Mini" intact on install/upgrade)
   StrCpy $R1 "Software\Microsoft\Windows\CurrentVersion\Run"
 
   SetRegView 64
-  ReadRegStr $R2 HKCU "$R1" "Clash Mini"
-  ${If} $R2 != ""
-    DeleteRegValue HKCU "$R1" "Clash Mini"
-  ${EndIf}
   ReadRegStr $R2 HKLM "$R1" "Clash Mini"
   ${If} $R2 != ""
     DeleteRegValue HKLM "$R1" "Clash Mini"
@@ -1162,14 +1163,10 @@ Section Uninstall
   Delete "$APPDATA\io.github.clash-mini.clash-mini\.window-state.json"
   RMDir /r "$LOCALAPPDATA\${BUNDLEID}\guard"
 
-  ; Clean legacy auto-launch registry entries
+  ; Clean legacy auto-launch registry entries (current HKCU "${PRODUCTNAME}" is removed below only when $UpdateMode <> 1)
   StrCpy $R1 "Software\Microsoft\Windows\CurrentVersion\Run"
 
   SetRegView 64
-  ReadRegStr $R2 HKCU "$R1" "Clash Mini"
-  ${If} $R2 != ""
-    DeleteRegValue HKCU "$R1" "Clash Mini"
-  ${EndIf}
   ReadRegStr $R2 HKLM "$R1" "Clash Mini"
   ${If} $R2 != ""
     DeleteRegValue HKLM "$R1" "Clash Mini"
@@ -1311,9 +1308,8 @@ Section Uninstall
         Goto LegacyUninstallDone
       ${EndIf}
       ReadRegStr $R3 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$R2" "DisplayName"
-      ${If} $R3 != ""
-        StrCmp $R3 "Clash Mini" 0 +3
-        StrCmp $R3 "clash-mini" 0 +2
+      ${If} $R3 == "Clash Mini"
+      ${OrIf} $R3 == "clash-mini"
         DeleteRegKey HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$R2"
       ${EndIf}
       IntOp $R1 $R1 + 1

@@ -110,9 +110,11 @@ pub async fn delete_log() -> Result<()> {
     }
 
     let service_log_dir = log_dir.join("service");
-    let mut service_log_read_dir = fs::read_dir(service_log_dir).await?;
-    while let Some(entry) = service_log_read_dir.next_entry().await? {
-        std::mem::drop(process_file(entry).await);
+    if service_log_dir.exists() {
+        let mut service_log_read_dir = fs::read_dir(service_log_dir).await?;
+        while let Some(entry) = service_log_read_dir.next_entry().await? {
+            std::mem::drop(process_file(entry).await);
+        }
     }
 
     Ok(())

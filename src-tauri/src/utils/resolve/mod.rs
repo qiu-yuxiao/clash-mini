@@ -95,6 +95,9 @@ pub fn resolve_setup_async() {
     let app_handle = Handle::app_handle().clone();
     // M2-01: 追踪启动任务，退出时统一 abort
     let handle = AsyncHandler::spawn(move || async move {
+        scopeguard::defer! {
+            resolve_done();
+        }
         if let Err(e) = Tray::global().init(&app_handle).await {
             log::error!(target: "app", "[Setup] Failed to initialize tray: {}", e);
         }
@@ -159,7 +162,10 @@ pub fn resolve_setup_async() {
             }
         });
 
-        let _ = futures::join!(core_init, init_timer());
+        let (core_res, ()) = futures::join!(core_init, init_timer());
+        if let Err(err) = core_res {
+            logging!(error, Type::Setup, "核心初始化异步任务异常中止: {}", err);
+        }
 
         crate::module::monitor::start_background_monitor();
         Handle::refresh_clash();
@@ -272,5 +278,22 @@ pub async fn wait_for_resolve_done() {
             return;
         }
         notified.await;
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn resolve_done_unblocks_waiters_and_is_idempotent() {
+        resolve_done();
+        resolve_done();
+
+        tokio::time::timeout(Duration::from_millis(100), wait_for_resolve_done())
+            .await
+            .expect("wait_for_resolve_done should return immediately after resolve_done");
     }
 }

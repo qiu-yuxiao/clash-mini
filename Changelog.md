@@ -1,3 +1,19 @@
+## v3.7.2
+
+### 🛡️ 根治冷启动 `Platform` 竞态 Panic、NSIS 升级误删自启与全链路启动/退出加固（BUG-430）
+
+- **消除冷启动 `Platform` 状态未就绪竞态 Panic**：
+  - 调整 `lib.rs` `.setup(...)` 初始化顺序，确保 `init_platform(app)` 与 `resolve::init_signal()` 严格先于 `setup_deep_links`、`resolve_setup_sync` 与 `resolve_setup_async` 同步完成；
+  - 将 `sysinfo.rs` 中 `set_app_core_mode` 与 `is_current_app_handle_admin` 改用 `try_state::<RwLock<Platform>>()` 非 panic 兜底（未就绪时 `is_current_app_handle_admin` 直接回退实时权限检测），避免异步初始化协程意外中止导致开机自启对账、后台监测与定时器全部跳过。
+- **修复 NSIS 安装/升级误删自启注册表项及卸载循环缺陷**：
+  - 移除 `installer.nsi` `Section Install` 与 `Section Uninstall` 中无条件删除当前有效 `HKCU\...\Run\Clash Mini` 的历史清理残留（仅保留旧名 `clash-mini` 与 `HKLM` 遗留清理，真正非升级卸载仍由 `$UpdateMode <> 1` 守卫分支清理）；
+  - 修正手动安装包升级/降级（`$R0 <> 0`）调用旧卸载器时透传 `/UPDATE` 参数以保留开机自启与快捷方式固定，并修复 `LegacyUninstallLoop` 中跳转偏移错误的 `StrCmp` 判断。
+- **同源启动屏障与退出生命周期加固**：
+  - 为 `resolve_setup_async` 增加 `scopeguard::defer! { resolve_done(); }` 异常兜底与 `core_init` `JoinError` 显式日志，在单实例 `/commands/visible` 路由补充退出守卫与有界 `wait_for_resolve_done()` 等待；
+  - 在 `RunEvent::Exit` 首行设置 `Handle::global().set_is_exiting()` 降低系统关机退出期 `tao` 窗口销毁竞态风险，并在 `delete_log()` 读取 `logs/service` 前补充存在性检查；同步补齐相关 Rust 回归单测。
+
+---
+
 ## v3.7.1
 
 ### 🛡️ 订阅持久化、边界安全与前/后端一致性加固（BUG-429）

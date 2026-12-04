@@ -234,14 +234,15 @@ pub fn run() {
                 logging!(error, Type::Setup, "Failed to setup autostart: {}", e);
             }
 
-            app_init::setup_deep_links(app);
-
-            resolve::resolve_setup_async();
-            resolve::resolve_setup_sync();
+            // 初始化平台系统信息与系统信号必须在派生任何后台异步任务/深链/本地服务之前同步完成，
+            // 杜绝后台线程抢先调用 app.state::<RwLock<Platform>>() 触发 panic（BUG-430）。
+            crate::utils::sysinfo::init_platform(app);
             resolve::init_signal();
 
-            // 初始化平台系统信息
-            crate::utils::sysinfo::init_platform(app);
+            app_init::setup_deep_links(app);
+
+            resolve::resolve_setup_sync();
+            resolve::resolve_setup_async();
 
             logging!(info, Type::Setup, "初始化已启动");
 
@@ -354,6 +355,7 @@ pub fn run() {
             event_handlers::handle_ready_resumed(app_handle);
         }
         tauri::RunEvent::Exit => {
+            core::handle::Handle::global().set_is_exiting();
             logging!(info, Type::System, "Application exited");
         }
         // Clash Mini 是托盘驻留应用，关闭或销毁窗口绝不可退出主进程；

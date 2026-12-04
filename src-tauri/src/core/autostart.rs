@@ -194,4 +194,27 @@ mod tests {
         assert!(!is_task_file_definitely_absent(None, "MissingTask"));
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
+
+    #[test]
+    fn test_nsis_installer_preserves_hkcu_run_on_upgrade_and_fixes_legacy_loop() {
+        let nsi = include_str!("../../packages/windows/installer.nsi");
+        assert!(
+            !nsi.contains(r#"DeleteRegValue HKCU "$R1" "Clash Mini""#),
+            "installer/uninstaller must not unconditionally delete current HKCU Run\\Clash Mini"
+        );
+        assert!(
+            nsi.contains(r#"DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}""#),
+            "true uninstall ($UpdateMode <> 1) must still clean HKCU Run entry"
+        );
+        assert!(
+            nsi.contains("${OrIf} $R0 <> 0"),
+            "manual upgrade/downgrade reinstall uninstall must pass /UPDATE"
+        );
+        assert!(
+            !nsi.contains(r#"StrCmp $R3 "Clash Mini" 0 +3"#),
+            "broken relative jump in LegacyUninstallLoop must be removed"
+        );
+        assert!(nsi.contains(r#"${If} $R3 == "Clash Mini""#));
+        assert!(nsi.contains(r#"${OrIf} $R3 == "clash-mini""#));
+    }
 }
