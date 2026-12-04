@@ -1,12 +1,12 @@
 {
   "version": "3.7.2",
-  "notes": "Clash Mini v3.7.2",
-  "pub_date": "2026-12-04T06:18:14Z",
+  "notes": "### 🛡️ 根治冷启动 `Platform` 竞态 Panic、NSIS 升级误删自启与全链路启动/退出加固（BUG-430）\n\n- **消除冷启动 `Platform` 状态未就绪竞态 Panic**：\n  - 调整 `lib.rs` `.setup(...)` 初始化顺序，确保 `init_platform(app)` 与 `resolve::init_signal()` 严格先于 `setup_deep_links`、`resolve_setup_sync` 与 `resolve_setup_async` 同步完成；\n  - 将 `sysinfo.rs` 中 `set_app_core_mode` 与 `is_current_app_handle_admin` 改用 `try_state::<RwLock<Platform>>()` 非 panic 兜底（未就绪时 `is_current_app_handle_admin` 直接回退实时权限检测），避免异步初始化协程意外中止导致开机自启对账、后台监测与定时器全部跳过。\n- **修复 NSIS 安装/升级误删自启注册表项及卸载循环缺陷**：\n  - 移除 `installer.nsi` `Section Install` 与 `Section Uninstall` 中无条件删除当前有效 `HKCU\\...\\Run\\Clash Mini` 的历史清理残留（仅保留旧名 `clash-mini` 与 `HKLM` 遗留清理，真正非升级卸载仍由 `$UpdateMode <> 1` 守卫分支清理）；\n  - 修正手动安装包升级/降级（`$R0 <> 0`）调用旧卸载器时透传 `/UPDATE` 参数以保留开机自启与快捷方式固定，并修复 `LegacyUninstallLoop` 中跳转偏移错误的 `StrCmp` 判断。\n- **同源启动屏障与退出生命周期加固**：\n  - 为 `resolve_setup_async` 增加 `scopeguard::defer! { resolve_done(); }` 异常兜底与 `core_init` `JoinError` 显式日志，在单实例 `/commands/visible` 路由补充退出守卫与有界 `wait_for_resolve_done()` 等待；\n  - 在 `RunEvent::Exit` 首行设置 `Handle::global().set_is_exiting()` 降低系统关机退出期 `tao` 窗口销毁竞态风险，并在 `delete_log()` 读取 `logs/service` 前补充存在性检查；同步补齐相关 Rust 回归单测。\n\n---",
+  "pub_date": "2026-12-04T06:36:37.355Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ3RzMkVJVXcwRUZzQTdXWkdjOG9LbHFwQ1ROQmVnbVNVc0tJYTVUdGVKU2JnYnlJa3BxcktpWXBRNW80bkVIT1RDcDA3NEpIcGlMQVJRZWpZUFQ5NzVEMEpseDQ4bFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzE2ODE4CWZpbGU6Q2xhc2ggTWluaV8zLjcuMV94NjQtc2V0dXAuZXhlCkdQdXRQRWVZYTVVaEY4bHdJRmpXSEk1TndzRnpkV0ltTXp2UWhlYkkrWjBQOHhuajRJR2RGNkxteFJ6TzZZSjhKUmVXYU5DQkEyajN3M3RKcEd1a0JRPT0K",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZ3RzMkVJVXcwRU1BZ2Q1WVVCYVBrSTFyVkRuK0ZJK2JVQkJ0R0g2cW1ieCtyQkxvLzB2WkFXU1dQTXJKUFdHU0FkQWQzSkxCbEdZbWNIZUFBRjdtWlQ2ZzNpT0VicXdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzY2MDkwCWZpbGU6Q2xhc2ggTWluaV8zLjcuMl94NjQtc2V0dXAuZXhlCjdIUWdSWHVWS3VEVU5CamhSYTN6aDQvOXV3QkR1V2VuTmlrTFpBRUltaWVvNG1Dako2eFZvN0VydTd6cytOYjd3RlAxT09FMTNnZGtnYzhaRWkvcURBPT0K",
       "url": "https://github.com/qiu-yuxiao/clash-mini/releases/download/v3.7.2/Clash.Mini_3.7.2_x64-setup.exe",
-      "size": 30022755
+      "size": 30030674
     }
   }
 }
