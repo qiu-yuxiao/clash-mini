@@ -369,7 +369,7 @@ jobs:
           EOF
 
           # Assert latest.json matches downloaded Draft Release assets before upload (P2-3)
-          VERSION="$VERSION" SIG_CONTENT="$SIG_CONTENT" SETUP_SIZE="$SETUP_SIZE" SETUP_FILENAME="$SETUP_FILENAME" TAG_NAME="${{ github.ref_name }}" node <<'EOF'
+          VERSION="$VERSION" SIG_CONTENT="$SIG_CONTENT" SETUP_SIZE="$SETUP_SIZE" SETUP_FILENAME="$SETUP_FILENAME" TAG_NAME="${{ github.ref_name }}" RELEASE_ID="$RELEASE_ID" node <<'EOF'
             const fs = require('fs');
             const { execFileSync } = require('child_process');
             const manifest = JSON.parse(fs.readFileSync('latest.json', 'utf8'));
@@ -387,7 +387,7 @@ jobs:
             if (win.url !== expectedUrl) {
               throw new Error(`url mismatch: ${win.url} !== ${expectedUrl}`);
             }
-            const assetsRaw = execFileSync('gh', ['api', `repos/qiu-yuxiao/clash-mini/releases/tags/${process.env.TAG_NAME}`, '--jq', '.assets[].name'], { encoding: 'utf8' });
+            const assetsRaw = execFileSync('gh', ['api', `repos/qiu-yuxiao/clash-mini/releases/${process.env.RELEASE_ID}`, '--jq', '.assets[].name'], { encoding: 'utf8' });
             const assets = assetsRaw.split(/\r?\n/).filter(Boolean);
             if (!assets.includes(process.env.SETUP_FILENAME) || !assets.includes(`${process.env.SETUP_FILENAME}.sig`)) {
               throw new Error(`Draft release assets missing ${process.env.SETUP_FILENAME} or .sig`);

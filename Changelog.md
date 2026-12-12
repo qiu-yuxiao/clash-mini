@@ -1,3 +1,22 @@
+## v3.7.4
+
+### 🛡️ TUN/服务模式内核更新一致化、外部控制器 CORS 收敛、本地配置分流与 CI/发布防线加固（BUG-435）
+
+- **TUN/服务模式内核热升级一致化与校核对齐**：
+  - `core_updater` 与 `cmd/core_update.rs` 在 TUN/服务模式下拦截独立热升级，前端帮助菜单与更新弹窗联动禁用并提示随客户端更新；
+  - `validate.rs` 在 TUN/服务模式下同步锁定使用内置内核，消除校验内核与运行内核分裂。
+- **外部控制器 CORS 收敛与本地配置过滤分流**：
+  - `clash.rs` 模板与 `clash.yaml` `v2→v3` 迁移关闭 `allow-private-network` 并移除 3 个第三方公网 WebUI 源（保留既有固定控制密钥）；
+  - `enhance` 区分 `remote`/`local` 来源，本地 `type: local` 配置放行 `hosts` 等非高危键并继续剥离高危运行时键。
+- **凭据外置、CI 质量门禁与发布清单强校验**：
+  - `release.ps1` 与文档移除仓库根目录明文 `github_token.txt`/`tauri-key` 依赖，`.husky/pre-commit` 新增暂存凭据防泄露拦截；
+  - 新增 `rust-test.yml`、恢复 `cross_check.yaml`、接入 `cargo deny check bans sources`、关闭 Renovate 自动合并，并在 `release.yml` 打包前执行 Rust 单元测试与 `latest.json`/`updater/app-update.json` 一致性校验。
+- **预构建校验与文档对齐**：
+  - `prebuild.mjs` 为 `Country.mmdb`/`geosite.dat` 增加格式/体积校验与离线缓存兜底；
+  - 统一校准中英文文档中的受支持协议清单、F4 纯刷新延迟语义与未签名开源安装包 SmartScreen 说明，并在 `verify.py` 固化防漂移断言；归档历史已确认条目 `BUG-411`–`BUG-434`。
+
+---
+
 ## v3.7.3
 
 ### 🛡️ 安全边界全面加固（BUG-431）
