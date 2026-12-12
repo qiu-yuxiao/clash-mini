@@ -62,7 +62,7 @@ export const ProxyItem = memo(
 
     // BUG-357: 右侧延迟徽章设为独立点击热区（阻止冒泡），仅对该单节点实时探活而不切换当前连接
     const handleSingleDelayCheck = useCallback(
-      async (e: React.MouseEvent) => {
+      async (e: React.SyntheticEvent) => {
         e.stopPropagation()
         if (isPreset || !proxy?.name || delayValue === -2) return
         const targetGroup = group?.name || 'PROXY'
@@ -229,8 +229,17 @@ export const ProxyItem = memo(
         )}
 
         <Box
+          role="button"
+          tabIndex={0}
+          aria-label={t('settings.mini.testSingleNodeTooltip')}
           title={t('settings.mini.testSingleNodeTooltip')}
           onClick={handleSingleDelayCheck}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              void handleSingleDelayCheck(e)
+            }
+          }}
           sx={{
             width: 65,
             height: '100%',

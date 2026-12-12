@@ -8,6 +8,8 @@
 
 Clash Mini is a customized enhancement of **Clash Verge**, optimized for tailored workflows, enhanced 3D visual styles, and performance.
 
+> **Documentation**: [User Guide (EN)](docs/USER_GUIDE_EN.md) | [用户必读](用户必读.txt) | [Antivirus Whitelist (EN)](docs/ANTIVIRUS_WHITELIST_EN.md) | [防误杀指南](docs/antivirus-whitelist.md)
+
 ---
 
 ## Quick Start Guide
@@ -29,8 +31,8 @@ Click the [Gear] button in the upper right corner of Clash Mini, paste your subs
 
 ### Key Features
 * **[Continuity-First & Smart Self-Healing]**: Once a usable exit node is active, Clash Mini never switches nodes in the background merely to chase lower latency, keeping active long-lived connections (AI sessions, terminals, downloads, calls) uninterrupted. Only when no valid exit exists on initial import or when the current node is confirmed dead (passive traffic liveness + multi-stage hysteresis + dual-URL verification) does it seamlessly hot-failover without dropping existing streams, while filtering out fake/ad nodes.
-* **[On-Demand Speed Selection & Region Filtering]**: Press `F1` / `F4` whenever you want to benchmark and pick the fastest node manually, or type inclusion/exclusion keywords in the filter bar (e.g. `-HK` / `-香港`, `JP|SG`) to test and switch strictly within the filtered subset to bypass regional restrictions.
-* **[Rule Updates]**: Integrates popular rule sets and GeoIP databases, keeping them synced and updated automatically.
+* **[On-Demand Speed Selection & Region Filtering]**: Press `F1`/`F4` whenever you want to benchmark and pick the fastest node manually, or type inclusion/exclusion keywords in the filter bar (e.g. `-HK`/`-香港`, `JP|SG`) to test and switch strictly within the filtered subset to bypass regional restrictions.
+* **[Rule & Client Updates]**: Integrates popular rule sets and GeoIP databases synced automatically; client auto-update checks are enabled by default and can be toggled anytime from the `?` Help menu (silent start is opt-in and disabled by default).
 * **[Mini-Monitoring]**: Shrink the window to its minimum size to transform the application into a compact traffic meter.
 * **[Right-Click Routing (Advanced Users Only)]**: Right-click any link in the [Path Control] list to direct-connect, proxy, or reject, manually generating highest-priority routing rules (requires maximizing the application window to use this feature).
 
@@ -56,7 +58,7 @@ Click the [Gear] button in the upper right corner of Clash Mini, paste your subs
 ### 核心功能
 * **[不断流优先与智能自愈]**: 一旦当前出口节点可用，后台守护绝不会仅因“别的节点延迟更低”而切点或打断进行中的长连接（AI 对话、终端会话、大文件下载、音视频通话等）。仅在首次导入尚无可用节点，或结合被动流量证活 + 多阶段防抖迟滞 + 双测速源核验确证当前节点真正失效时，才触发无感热切换自愈并拦截广告假节点，全程不清理存量连接。
 * **[按需测速优选与地域过滤]**: 当你需要主动寻找更快节点时，可随时按 `F1`（全列表）或 `F4`（当前过滤子集）手动测速择优；在过滤栏输入包含或排除关键词（如 `-香港`、`日本|新加坡`）即可严格针对可见子集重选与切换，规避软件的地域限制。
-* **[规则更新]**: 集成流行规则集和 GeoIP 数据库，自动同步更新。
+* **[规则与更新策略]**: 集成流行规则集与地理数据库并自动同步；客户端自动检查更新默认开启（可在 `?` 帮助菜单随时开关），静默启动默认关闭（按需手动开启）。
 * **[迷你监控]**: 将窗口缩小至最小尺寸，应用变为小巧的流量监控器。
 * **[右键路由（高级用户）]**: 在 [路径控制] 列表中右键任意链接，可直连、代理或拒绝，手动生成最高优先级路由规则（需最大化应用窗口才能使用此功能）。
 

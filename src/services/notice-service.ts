@@ -283,13 +283,6 @@ const baseShowNotice = (
   message: NoticeContent,
   ...extras: NoticeExtra[]
 ): number => {
-  if (typeof window !== 'undefined') {
-    // Notice display is locked to true
-    const notificationsEnabled = true
-    if (!notificationsEnabled) {
-      return -1
-    }
-  }
   const id = nextId++
   const { params, raw, duration } = parseNoticeExtras(extras)
   const effectiveDuration = resolveDuration(type, duration)

@@ -52,19 +52,14 @@ The script executes automatically without any interactive prompts:
    - Confirm local workspace is clean (no uncommitted changes).
    - Confirm version number format is valid (`x.y.z`).
    - Confirm tag `v<version>` does not conflict with existing tags.
-3. **Version Update**: Call `python scripts/bump_version.py <version>` to update the following files:
+3. **Version Update**: Call `python scripts/bump_version.py <version>` to update the 3-file version source of truth:
    - `package.json`
    - `src-tauri/tauri.conf.json`
    - `src-tauri/Cargo.toml`
-   - `updater/app-update.json`（version + url + pub_date，signature 和 size 由 CI update_dev 填充）
-4. **Git Operations (Executed Silently)**:
-   ```
-   git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml updater/app-update.json
-   git commit -m "release: bump version to <version>" --no-verify
-   git push origin dev --no-verify
-   git tag v<version>
-   git push origin v<version> --no-verify
-   ```
+   - (`updater/app-update.json` is strictly synced post-publish by the CI `update_dev` job, never pre-written locally.)
+4. **Git Operations (Executed Silently by `release.ps1`)**:
+   - Run `python verify.py` preflight check first.
+   - Commit the 3 version files + `Cargo.lock` via standard `git commit` (without `--no-verify`), then push `dev` and tag `v<version>` via TLS-verified `Invoke-GitPushWithSslFallback` (never disables `http.sslVerify`).
 5. **Print Actions Monitoring Link**: `https://github.com/qiu-yuxiao/clash-mini/actions`
 
 > [!WARNING]
@@ -132,7 +127,11 @@ After the CI succeeds, the script automatically:
    $env:GH_TOKEN = (Get-Content 'github_token.txt' -Raw).Trim()
    gh release download v<version> --pattern '*_x64-setup.exe' --dir 'portable_test' --clobber --repo qiu-yuxiao/clash-mini
    ```
-6. **Update Git Config** (If push fails, configure OpenSSL and retry):
+6. **Update Git TLS Backend (If TUN handshake fails, switch backend without disabling TLS verification)**:
+   ```powershell
+   git -c http.sslBackend=schannel push origin dev
+   # or: git -c http.sslBackend=openssl push origin dev
+   ```
    ```powershell
    git config --local http.sslBackend openssl
    # Restore after push:
@@ -224,7 +223,7 @@ Confirm before release:
 - [ ] `clash_mini_agreements.md` has registered the new features/modifications (staged alongside any `.ts`/`.tsx`/`.rs`/`tauri.conf.json` commit per `.husky/pre-commit`).
 - [ ] `bug_list.md` has updated the Bug statuses (and has been committed separately).
 - [ ] `Changelog.md` has added the release notes for this version (used by CI to auto-generate Release Notes).
-- [ ] Version numbers are consistent in `package.json`, `tauri.conf.json`, `Cargo.toml`, and `updater/app-update.json`（自动/手动发布均需检查，两者不一致时 pre-push hook 会拒绝推送）.
+- [ ] Version numbers are consistent across `package.json`, `tauri.conf.json`, and `Cargo.toml` (`verify.py` / `cargo make check-version-consistency`; `updater/app-update.json` is updated strictly by CI `update_dev`).
 - [ ] CI build succeeded and the Release is published (not Draft).
 - [ ] The `setup.exe` of this version exists in `portable_test/` and the file size is normal (automatically validated by `release.ps1`).
 - [ ] `https://raw.githubusercontent.com/qiu-yuxiao/clash-mini/dev/updater/app-update.json` is accessible on GitHub.

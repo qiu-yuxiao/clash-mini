@@ -9,17 +9,19 @@ import {
   Divider,
   MenuItem,
   MenuList,
+  Switch,
+  Typography,
   useTheme,
   type SxProps,
   type Theme,
 } from '@mui/material'
-import { open } from '@tauri-apps/plugin-shell'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
   exportDiagnosticBundle,
   openAntivirusGuide,
+  openWebUrl,
   showInFolder,
 } from '@/services/cmds'
 import { hideNotice, showNotice } from '@/services/notice-service'
@@ -50,6 +52,8 @@ interface HelpMenuButtonProps {
   coreVersion: string | undefined
   controlSkin: string
   primaryBtn3DStyle: SxProps<Theme>
+  autoCheckUpdate: boolean
+  onToggleAutoCheckUpdate: (enabled: boolean) => void
 }
 
 export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
@@ -65,6 +69,8 @@ export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
   coreVersion,
   controlSkin: _controlSkin,
   primaryBtn3DStyle,
+  autoCheckUpdate,
+  onToggleAutoCheckUpdate,
 }) => {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -152,9 +158,10 @@ export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
               onClick={async () => {
                 handleHelpClose()
                 try {
-                  await open('https://github.com/qiu-yuxiao/clash-mini')
+                  await openWebUrl('https://github.com/qiu-yuxiao/clash-mini')
                 } catch (err) {
                   console.error('Failed to open help link:', err)
+                  showNotice.error(err)
                 }
               }}
               sx={primaryMenuItemSx}
@@ -165,9 +172,12 @@ export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
               onClick={async () => {
                 handleHelpClose()
                 try {
-                  await open('https://github.com/qiu-yuxiao/clash-mini/wiki')
+                  await openWebUrl(
+                    'https://github.com/qiu-yuxiao/clash-mini/wiki',
+                  )
                 } catch (err) {
                   console.error('Failed to open wiki link:', err)
+                  showNotice.error(err)
                 }
               }}
               sx={menuItemSx}
@@ -221,7 +231,7 @@ export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
                     )
                     const dir = zipPath.replace(/[\\/][^\\/]+$/, '')
                     if (dir && dir !== zipPath) {
-                      await open(dir).catch((openErr) => {
+                      await showInFolder(dir).catch((openErr) => {
                         console.error(
                           'Failed to open diagnostics dir:',
                           openErr,
@@ -245,6 +255,37 @@ export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
             >
               🚀 {t('layout.components.helpMenu.checkAppUpdate')}{' '}
               {appVersion ? `(v${appVersion})` : ''}
+            </MenuItem>
+            <MenuItem
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleAutoCheckUpdate(!autoCheckUpdate)
+              }}
+              sx={{
+                ...menuItemSx,
+                justifyContent: 'space-between',
+                gap: 1.5,
+              }}
+            >
+              <Typography component="span" sx={{ fontSize: 'inherit' }}>
+                {t('settings.modals.misc.fields.autoCheckUpdate')}
+              </Typography>
+              <Switch
+                size="small"
+                checked={autoCheckUpdate}
+                onChange={(e) => {
+                  e.stopPropagation()
+                  onToggleAutoCheckUpdate(e.target.checked)
+                }}
+                onClick={(e) => e.stopPropagation()}
+                slotProps={{
+                  input: {
+                    'aria-label': t(
+                      'settings.modals.misc.fields.autoCheckUpdate',
+                    ),
+                  },
+                }}
+              />
             </MenuItem>
             <MenuItem
               onClick={handleCoreCheck}

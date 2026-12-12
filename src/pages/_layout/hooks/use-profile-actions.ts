@@ -254,6 +254,7 @@ export function useProfileActions() {
               uid: newProfile.uid,
               counter: profileRefreshCounter,
             }
+            targetUid = newProfile.uid
           }
         } else {
           localStorage.setItem('clash-mini-last-enhanced-uid', newProfile.uid)
@@ -261,8 +262,8 @@ export function useProfileActions() {
             uid: newProfile.uid,
             counter: profileRefreshCounter,
           }
+          targetUid = newProfile.uid
         }
-        targetUid = newProfile.uid
       }
 
       isImportingRef.current = false
@@ -319,10 +320,12 @@ export function useProfileActions() {
       startupRetryCountRef.current = 0
       getDelayManager().clearCache()
       const enhanced = await patchProfiles({ current: uid })
-      if (enhanced) {
-        localStorage.setItem('clash-mini-last-enhanced-uid', uid)
-        lastProcessedRef.current = { uid, counter: profileRefreshCounter }
+      if (!enhanced) {
+        await mutateProfiles()
+        return
       }
+      localStorage.setItem('clash-mini-last-enhanced-uid', uid)
+      lastProcessedRef.current = { uid, counter: profileRefreshCounter }
       await mutateProfiles()
       closeAllConnectionsWithTimeout().catch((err) =>
         console.warn('[Layout] closeAllConnectionsWithTimeout failed:', err),

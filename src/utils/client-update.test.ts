@@ -5,7 +5,10 @@ import {
   checkClientUpdateWithFallback,
   type ClientUpdateHandle,
   downloadAndInstallClientUpdateWithRetry,
+  isNewerVersion,
   resolveLocalMixedProxyUrl,
+  shouldPromptAutoUpdate,
+  shouldRunAutoUpdateCheck,
 } from './client-update'
 
 describe('BUG-417: 客户端在线升级多路检查、断流重试与错误落盘', () => {
@@ -127,5 +130,30 @@ describe('BUG-417: 客户端在线升级多路检查、断流重试与错误落�
     expect(recheckDirectFn).not.toHaveBeenCalled()
     expect(logs).toHaveLength(1)
     expect(logs[0]).toContain('不自动重试以防重复弹窗')
+  })
+
+  it('isNewerVersion 正确比较主/次/修订号与 v 前缀', () => {
+    expect(isNewerVersion('v3.8.0', '3.7.2')).toBe(true)
+    expect(isNewerVersion('3.7.3', '3.7.2')).toBe(true)
+    expect(isNewerVersion('3.7.2', '3.7.2')).toBe(false)
+    expect(isNewerVersion('3.7.1', '3.7.2')).toBe(false)
+    expect(isNewerVersion('3.8.0-beta.1', '3.7.2')).toBe(true)
+  })
+
+  it('shouldRunAutoUpdateCheck 受开关状态与 24h 节流窗口约束', () => {
+    const now = 1_700_000_000_000
+    const day = 24 * 60 * 60 * 1000
+    expect(shouldRunAutoUpdateCheck(false, null, now)).toBe(false)
+    expect(shouldRunAutoUpdateCheck(true, null, now)).toBe(true)
+    expect(shouldRunAutoUpdateCheck(undefined, null, now)).toBe(true)
+    expect(shouldRunAutoUpdateCheck(true, now - day + 1000, now)).toBe(false)
+    expect(shouldRunAutoUpdateCheck(true, now - day, now)).toBe(true)
+  })
+
+  it('shouldPromptAutoUpdate 仅提示更新版本且跳过用户已忽略版本', () => {
+    expect(shouldPromptAutoUpdate('3.8.0', '3.7.2', null)).toBe(true)
+    expect(shouldPromptAutoUpdate('3.8.0', '3.7.2', '3.8.0')).toBe(false)
+    expect(shouldPromptAutoUpdate('3.9.0', '3.7.2', '3.8.0')).toBe(true)
+    expect(shouldPromptAutoUpdate('3.7.2', '3.7.2', null)).toBe(false)
   })
 })

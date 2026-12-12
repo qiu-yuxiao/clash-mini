@@ -92,9 +92,9 @@ export const useMinimalSettings = () => {
     }
   }
 
-  /** 保存代理端口：范围校验 → 占用检查 → 同时写内核与 verge → 失败回滚输入框。 */
+  /** 保存代理端口：范围校验 → 占用检查 → 先写内核再写 verge → 失败回滚输入框。 */
   const handleSavePort = async (port: number) => {
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    if (!Number.isInteger(port) || port < 1000 || port > 65535) {
       showNotice.error('settings.mini.invalidPort')
       setMixedPortVal(currentPort())
       return
@@ -114,10 +114,11 @@ export const useMinimalSettings = () => {
         setMixedPortVal(currentPort())
         return
       }
-      const [, applied] = await Promise.all([
-        patchInfo({ 'mixed-port': port }),
-        patchVerge({ verge_mixed_port: port }, { silentError: true }),
-      ])
+      await patchInfo({ 'mixed-port': port })
+      const applied = await patchVerge(
+        { verge_mixed_port: port },
+        { silentError: true },
+      )
       if (!applied) {
         setMixedPortVal(currentPort())
         return

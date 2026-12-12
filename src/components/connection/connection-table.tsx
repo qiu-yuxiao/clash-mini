@@ -380,6 +380,7 @@ export const ConnectionTable = (props: Props) => {
       await closeConnectionWithTimeout(row.id)
     } catch (err) {
       console.error(err)
+      showNotice.error(err)
     }
   }, [contextMenu, onMarkDisconnected])
 
@@ -408,6 +409,7 @@ export const ConnectionTable = (props: Props) => {
       showNotice.success('connections.notices.copied', { address }, 2000)
     } catch (err) {
       console.error('Failed to copy connection address:', err)
+      showNotice.error(err)
     }
   }, [contextMenu])
 

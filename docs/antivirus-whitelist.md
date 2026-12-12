@@ -53,15 +53,17 @@ Clash Mini 在关闭主窗口进入**轻量模式**时，会销毁 WebView2 前�
 
 ---
 
-## 三、方案二：暂不进安全模式的日常减轻方案（开启「静默启动」）
+## 三、方案二：暂不进安全模式的日常减轻方案（按需开启「静默启动」）
+
+> **默认行为说明**：`enable_silent_start` 默认为 `false`（关闭）；用户可按需在设置中手动开启「静默启动」。
 
 1. 在 Clash Mini「设置 → 基本设置」中开启 **「静默启动」**。
-2. 从 `v3.5.2` 起，只要启用「静默启动」且已有订阅配置，无论开机自启还是手动双击桌面/开始菜单图标，Clash Mini 都会直接静默进入系统托盘而不创建或弹出主窗口（手动启动时仅弹出系统托盘气泡提示已在后台运行），从而避开机制一（关窗残留记录）。
-3. **局限性提示**：一旦左键点开过主窗口，或系统内存冲高触发机制二（`FastOptm` / `DoOptm`），仍可能被 360 清理；若被清理，再次双击图标即可无窗静默恢复托盘驻留。如需彻底根治请按「方案一」一次配齐全部 3 个白名单文件。
+2. 只要启用「静默启动」且已有订阅配置，无论开机自启还是手动双击桌面/开始菜单图标，Clash Mini 都会直接静默进入系统托盘而不创建或弹出主窗口（手动启动时仅弹出系统托盘气泡提示已在后台运行），从而避开机制一（关窗残留记录）。
+3. **局限性提示**：一旦左键点开过主窗口，或系统内存冲高触发机制二（`FastOptm`/`DoOptm`），仍可能被 360 清理；若被清理，再次双击图标即可无窗静默恢复托盘驻留。如需彻底根治请按「方案一」一次配齐全部 3 个白名单文件。
 
 ---
 
 ## 四、其他常见安全软件说明与技术边界
 
-- **Windows Defender / 火绒等常规杀软**：不存在上述后台性能强杀机制；如遇常规误报，将 Clash Mini 安装目录（默认 `C:\Program Files\Clash Mini\`）或 `clash-mini.exe`、`mini-mihomo.exe` 加入其排除项即可。
+- **Windows Defender/火绒等常规杀软**：不存在上述后台性能强杀机制；如遇常规误报，将 Clash Mini 安装目录（默认 `C:\Program Files\Clash Mini\`）或相关程序（`clash-mini.exe`/`Clash Mini.exe`、`mini-mihomo.exe`、`clash-verge-service.exe`、`clash-verge-service-install.exe`、`clash-verge-service-uninstall.exe`、`enableLoopback.exe`）加入其排除项即可。
 - **技术边界声明**：Clash Mini 仅使用 Tauri 标准 `RunEvent::ExitRequested`（`prevent_exit`）维持托盘后台驻留，绝不尝试在代码层绕过、破坏或强改第三方安全软件文件；上述安全模式配置完全由用户自主决定与执行。

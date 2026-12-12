@@ -384,7 +384,9 @@ export const FirstRunGuideDialog: React.FC<FirstRunGuideDialogProps> = ({
           !verge.enable_system_proxy &&
           !verge.enable_tun_mode
         ) {
-          void patchVerge({ enable_system_proxy: true }).catch(() => {})
+          await patchVerge({ enable_system_proxy: true }).catch((patchErr) => {
+            console.warn('[FirstRunGuide] 自动开启系统代理失败:', patchErr)
+          })
         }
         setStep('ready')
       } else {

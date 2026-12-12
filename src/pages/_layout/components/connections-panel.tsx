@@ -15,6 +15,7 @@ import {
   closeConnectionsByIds,
   getConnectionsWithTimeout,
 } from '@/services/mihomo-api'
+import { showNotice } from '@/services/notice-service'
 import type { IConnectionsItem } from '@/types/connection'
 import { get3DButtonStyle } from '@/utils/button-styles'
 import {
@@ -126,6 +127,7 @@ export const ConnectionsPanel: React.FC<ConnectionsPanelProps> = ({
       }
     } catch (err) {
       console.warn('[ConnectionsPanel] disconnect failed:', err)
+      showNotice.error(err)
     } finally {
       setDisconnectBusy(false)
     }

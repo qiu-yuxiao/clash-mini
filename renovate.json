@@ -50,8 +50,8 @@
   "ignoreDeps": ["criterion"],
   "lockFileMaintenance": {
     "enabled": true,
-    "description": "Force update lockfile to track latest commits of git dependencies",
+    "description": "Update lockfile on schedule for manual review before merge",
     "schedule": ["* 0-4 1 * *"],
-    "automerge": true
+    "automerge": false
   }
 }

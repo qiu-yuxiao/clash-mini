@@ -1,8 +1,5 @@
 import { showNotice } from '@/services/notice-service'
 
-type NavigateFunction = (path: string, options?: unknown) => void
-type TranslateFunction = (key: string) => string
-
 export type NetworkHealthStatus =
   | 'network_health::ok'
   | 'network_health::offline'
@@ -24,24 +21,14 @@ export const broadcastNetworkHealth = (status: NetworkHealthStatus) => {
   }
 }
 
-export const handleNoticeMessage = (
-  status: string,
-  msg: string,
-  t: TranslateFunction,
-  navigate: NavigateFunction,
-) => {
+export const handleNoticeMessage = (status: string, msg: string) => {
   const handlers: Record<string, () => void> = {
     'import_sub_url::ok': () => {
-      // 空 msg 传入，我们不希望导致 后端-前端-后端 死循环，这里只做提醒。
-      // 未来细分事件通知时，可以考虑传入订阅 ID 或其他标识符
-      // navigate("/profile", { state: { current: msg } });
-      navigate('/profile')
       showNotice.success(
         'shared.feedback.notifications.importSubscriptionSuccess',
       )
     },
     'import_sub_url::error': () => {
-      navigate('/profile')
       showNotice.error(msg)
     },
     'set_config::error': () => showNotice.error(msg),

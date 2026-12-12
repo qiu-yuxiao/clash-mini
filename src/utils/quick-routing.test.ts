@@ -224,7 +224,7 @@ describe('quick-routing 精确规则生成（BUG-367）', () => {
         '',
       ].join('\n'),
     )
-    vi.mocked(saveProfileFile).mockResolvedValue(undefined as never)
+    vi.mocked(saveProfileFile).mockResolvedValue(true as never)
     vi.mocked(enhanceProfiles).mockResolvedValue(undefined as never)
 
     const addedRule = await addQuickRoutingRule(
@@ -240,7 +240,7 @@ describe('quick-routing 精确规则生成（BUG-367）', () => {
       'DOMAIN,daily-cloudcode-pa.googleapis.com,PROXY',
     )
     expect(savedYaml).not.toContain('DOMAIN-SUFFIX,googleapis.com')
-    expect(enhanceProfiles).toHaveBeenCalledTimes(1)
+    expect(enhanceProfiles).not.toHaveBeenCalled()
     expect(showNotice.success).toHaveBeenCalledWith(
       'profiles.page.feedback.notifications.quickRuleAdded',
       { rule: 'DOMAIN,play.googleapis.com,REJECT' },
@@ -269,7 +269,7 @@ describe('quick-routing 精确规则生成（BUG-367）', () => {
     vi.mocked(readProfileFile).mockResolvedValue(
       'prepend-rules:\n  - DOMAIN,old.com,DIRECT\n',
     )
-    vi.mocked(saveProfileFile).mockResolvedValue(undefined as never)
+    vi.mocked(saveProfileFile).mockResolvedValue(true as never)
     vi.mocked(enhanceProfiles).mockResolvedValue(undefined as never)
 
     const count = await addQuickRoutingRules(
@@ -485,18 +485,79 @@ rules:
       { count: 2 },
     )
 
-    // 若 saveProfileFile 未直通生效（如返回 false），仍须兜底触发 enhanceProfiles
+    // 若 saveProfileFile 返回 false（未生效/被拒绝），应中止且不调用 enhanceProfiles、不误报成功
+    vi.mocked(showNotice.success).mockClear()
     vi.mocked(readProfileFile).mockResolvedValueOnce('prepend-rules: []\n')
     vi.mocked(saveProfileFile).mockResolvedValueOnce(false)
-    vi.mocked(enhanceProfiles).mockResolvedValueOnce(true)
-    vi.mocked(readProfileFile) // keep queue clear
     vi.mocked(open).mockResolvedValueOnce('D:\\backup\\routes.yaml')
     vi.mocked(readFile).mockResolvedValueOnce(
       new TextEncoder().encode(
         'version: 1\nprepend-rules:\n  - DOMAIN,third.com,DIRECT\n',
       ),
     )
-    expect(await importCustomRoutingRules()).toBe(1)
-    expect(enhanceProfiles).toHaveBeenCalledTimes(1)
+    expect(await importCustomRoutingRules()).toBe(0)
+    expect(enhanceProfiles).not.toHaveBeenCalled()
+    expect(showNotice.success).not.toHaveBeenCalled()
+  })
+
+  it('readProfileFile 返回非 NOT_FOUND 错误（如 IPC timeout）时中止写入，绝不清空现有 Merge 规则', async () => {
+    const { open } = await import('@tauri-apps/plugin-dialog')
+    const { readFile } = await import('@tauri-apps/plugin-fs')
+    const { importCustomRoutingRules } = await import('./quick-routing')
+
+    vi.mocked(readProfileFile).mockRejectedValue(
+      new Error('IPC timeout: readProfileFile'),
+    )
+    vi.mocked(saveProfileFile).mockResolvedValue(true as never)
+
+    expect(
+      await addQuickRoutingRule('domain', 'a.example.com', 'PROXY'),
+    ).toBeNull()
+    expect(
+      await removeQuickRoutingRule({ rawRule: 'DOMAIN,a.example.com,PROXY' }),
+    ).toBeNull()
+    expect(await addQuickRoutingRules('b.example.com', 'DIRECT')).toBe(0)
+
+    vi.mocked(open).mockResolvedValueOnce('D:\\backup\\routes.yaml')
+    vi.mocked(readFile).mockResolvedValueOnce(
+      new TextEncoder().encode(
+        'version: 1\nprepend-rules:\n  - DOMAIN,c.example.com,DIRECT\n',
+      ),
+    )
+    expect(await importCustomRoutingRules()).toBeNull()
+
+    expect(saveProfileFile).not.toHaveBeenCalled()
+    expect(showNotice.error).toHaveBeenCalled()
+  })
+
+  it('readProfileFile 明确返回 PROFILE_FILE_NOT_FOUND 时允许初始化空 Merge 并写入', async () => {
+    vi.mocked(readProfileFile).mockRejectedValueOnce(
+      new Error('PROFILE_FILE_NOT_FOUND: Merge.yaml'),
+    )
+    vi.mocked(saveProfileFile).mockResolvedValueOnce(true as never)
+
+    const added = await addQuickRoutingRule(
+      'domain',
+      'fresh.example.com',
+      'PROXY',
+    )
+    expect(added).toBe('DOMAIN,fresh.example.com,PROXY')
+    expect(saveProfileFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('saveProfileFile 返回 false 时，四条快捷路由写路径均不误报成功', async () => {
+    vi.mocked(readProfileFile).mockResolvedValue(
+      'prepend-rules:\n  - DOMAIN,old.example.com,PROXY\n',
+    )
+    vi.mocked(saveProfileFile).mockResolvedValue(false as never)
+
+    expect(
+      await addQuickRoutingRule('domain', 'new.example.com', 'DIRECT'),
+    ).toBeNull()
+    expect(
+      await removeQuickRoutingRule({ rawRule: 'DOMAIN,old.example.com,PROXY' }),
+    ).toBeNull()
+    expect(await addQuickRoutingRules('batch.example.com', 'REJECT')).toBe(0)
+    expect(showNotice.success).not.toHaveBeenCalled()
   })
 })

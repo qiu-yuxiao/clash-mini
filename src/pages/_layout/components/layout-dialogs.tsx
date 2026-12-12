@@ -28,6 +28,7 @@ interface LayoutDialogsProps {
   // Client Update Dialog
   clientUpdateOpen: boolean
   setClientUpdateOpen: (open: boolean) => void
+  onCloseClientUpdate?: () => void
   clientStatus: string
   appVersion: string
   clientUpdateObj: Update | null
@@ -74,6 +75,7 @@ export const LayoutDialogs: React.FC<LayoutDialogsProps> = ({
 
   clientUpdateOpen,
   setClientUpdateOpen,
+  onCloseClientUpdate,
   clientStatus,
   appVersion,
   clientUpdateObj,
@@ -110,7 +112,9 @@ export const LayoutDialogs: React.FC<LayoutDialogsProps> = ({
     />
     <ClientUpdateDialog
       open={clientUpdateOpen}
-      onClose={() => setClientUpdateOpen(false)}
+      onClose={() =>
+        onCloseClientUpdate ? onCloseClientUpdate() : setClientUpdateOpen(false)
+      }
       clientStatus={clientStatus}
       appVersion={appVersion}
       clientUpdateObj={clientUpdateObj}

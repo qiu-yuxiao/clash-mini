@@ -237,6 +237,8 @@ where
 
 /// 评估当前活跃节点是否需要故障转移；返回 `Err` 表示 Mihomo API 不可达。
 /// 判死仅采信本轮 `probe_metrics_group` 主/备测速 URL 实拨结果，不直接用免拨测异源历史判死。
+// 双源测速 verdict 汇总与多条保护豁免条件集中在一处裁决
+#[allow(clippy::cognitive_complexity)]
 pub(super) async fn evaluate_failover(profile_uid: &str) -> anyhow::Result<FailoverVerdict> {
     let mihomo = crate::core::handle::Handle::mihomo().await.clone();
 

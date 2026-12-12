@@ -158,6 +158,39 @@ async function updateHashCache(targetPath) {
 const META_VERSION_URL =
   'https://github.com/MetaCubeX/mihomo/releases/latest/download/version.txt'
 const META_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download`
+const PINNED_META_VERSION = 'v1.19.33'
+const PINNED_SERVICE_VERSION = 'v2.3.3'
+const ALLOW_UNPINNED_PREBUILD = process.env.ALLOW_UNPINNED_PREBUILD === '1'
+
+// 官方 Release 产物 SHA-256 锁定表（P1-1）：严禁未校验的可执行二进制进入构建
+const PINNED_SHA256 = {
+  'mihomo-windows-amd64-v2-v1.19.33.zip':
+    'e997417c2d50c45c314448e4749c52b912323f493f2580e475af7f9bda3dbf64',
+  'clash-verge-service-ipc-v2.3.3-x86_64-pc-windows-msvc.zip':
+    '55a4f48c61c9800573ea893b9098e7780c269a3fae804776338d96e91500fd2d',
+  'enableLoopback.exe':
+    'f0c328376bd5ae0ef3b0eb19ac1f343c24a9abfe7bc1008d3b2f6ef3573d04d1',
+}
+
+function requirePinnedSha256(assetName) {
+  const digest = PINNED_SHA256[assetName]
+  if (digest) return digest
+  if (ALLOW_UNPINNED_PREBUILD) return null
+  throw new Error(
+    `Missing pinned SHA-256 for "${assetName}". Update PINNED_SHA256 or set ALLOW_UNPINNED_PREBUILD=1 intentionally.`,
+  )
+}
+
+function verifyBufferSha256(buf, expectedHex, label) {
+  const actualHex = createHash('sha256').update(buf).digest('hex')
+  if (actualHex !== expectedHex.toLowerCase()) {
+    throw new Error(
+      `SHA-256 mismatch for ${label}: expected ${expectedHex}, got ${actualHex}`,
+    )
+  }
+  log_success(`SHA-256 verified: ${label}`)
+}
+
 let META_VERSION
 
 const META_MAP = {
@@ -165,6 +198,11 @@ const META_MAP = {
 }
 
 async function getLatestReleaseVersion() {
+  if (!ALLOW_UNPINNED_PREBUILD) {
+    META_VERSION = PINNED_META_VERSION
+    log_info(`Using pinned mihomo version: ${META_VERSION}`)
+    return
+  }
   if (!FORCE) {
     const cached = await getCachedVersion('META_VERSION')
     if (cached) {
@@ -222,7 +260,7 @@ function clashMeta() {
 // =======================
 // download helper (Enhanced: status + magic bytes)
 // =======================
-async function downloadFile(url, outPath) {
+async function downloadFile(url, outPath, expectedSha256 = null) {
   const options = {}
   const httpProxy =
     process.env.HTTP_PROXY ||
@@ -262,6 +300,10 @@ async function downloadFile(url, outPath) {
     }
   }
 
+  if (expectedSha256) {
+    verifyBufferSha256(buf, expectedSha256, path.basename(outPath))
+  }
+
   // 先写临时文件、校验通过后再替换目标文件，避免中途失败留下半截文件
   await fsp.mkdir(path.dirname(outPath), { recursive: true })
   const tmpPath = `${outPath}.tmp`
@@ -289,8 +331,16 @@ async function resolveSidecar(binInfo) {
   await fsp.mkdir(tempDir, { recursive: true })
 
   try {
+    const expectedSha256 = requirePinnedSha256(zipFile)
+    if (fs.existsSync(tempZip) && expectedSha256) {
+      const existingBuf = await fsp.readFile(tempZip)
+      const actualHex = createHash('sha256').update(existingBuf).digest('hex')
+      if (actualHex !== expectedSha256.toLowerCase()) {
+        await fsp.rm(tempZip, { force: true })
+      }
+    }
     if (!fs.existsSync(tempZip)) {
-      await downloadFile(downloadURL, tempZip)
+      await downloadFile(downloadURL, tempZip, expectedSha256)
     }
 
     if (zipFile.endsWith('.zip')) {
@@ -363,7 +413,7 @@ async function resolveSidecar(binInfo) {
 }
 
 async function resolveResource(binInfo) {
-  const { file, downloadURL, localPath, dir } = binInfo
+  const { file, downloadURL, localPath, dir, expectedSha256 = null } = binInfo
   const baseDir = dir ?? RESOURCES_DIR
   const targetPath = path.join(baseDir, file)
 
@@ -386,7 +436,7 @@ async function resolveResource(binInfo) {
       } catch {}
     }
     await fsp.mkdir(baseDir, { recursive: true })
-    await downloadFile(downloadURL, targetPath)
+    await downloadFile(downloadURL, targetPath, expectedSha256)
     await updateHashCache(targetPath)
   }
 
@@ -482,6 +532,11 @@ function parseServiceVersionFromUrl(url) {
 }
 
 async function getLatestServiceVersion() {
+  if (!ALLOW_UNPINNED_PREBUILD) {
+    SERVICE_VERSION = PINNED_SERVICE_VERSION
+    log_info(`Using pinned service version: ${SERVICE_VERSION}`)
+    return
+  }
   if (!FORCE) {
     const cached = await getCachedVersion('SERVICE_VERSION')
     if (cached) {
@@ -562,7 +617,11 @@ async function resolveServiceBundle() {
   await fsp.mkdir(SERVICE_DIR, { recursive: true })
 
   try {
-    await downloadFile(downloadURL, tempArchive)
+    await downloadFile(
+      downloadURL,
+      tempArchive,
+      requirePinnedSha256(archiveFile),
+    )
 
     const zip = new AdmZip(tempArchive)
     zip
@@ -603,6 +662,7 @@ const resolveEnableLoopback = () =>
   resolveResource({
     file: 'enableLoopback.exe',
     downloadURL: `https://github.com/Kuingsmile/uwp-tool/releases/download/latest/enableLoopback.exe`,
+    expectedSha256: requirePinnedSha256('enableLoopback.exe'),
   })
 
 // GFWList 规则集随包预置（BUG-309）：

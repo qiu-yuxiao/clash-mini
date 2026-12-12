@@ -19,6 +19,7 @@ import { BaseErrorBoundary } from './components/base'
 import { router } from './pages/_routers'
 import { AppDataProvider } from './providers/app-data-provider'
 import { WindowProvider } from './providers/window'
+import { frontendLog } from './services/cmds'
 import { FALLBACK_LANGUAGE, initializeLanguage } from './services/i18n'
 import {
   preloadAppData,
@@ -129,10 +130,24 @@ if (!window.__listenersSetup) {
   window.__listenersSetup = true
   window.addEventListener('error', (event) => {
     console.error('[main.tsx] Global error:', event.error)
+    const msg =
+      event.error instanceof Error
+        ? event.error.stack || event.error.message
+        : String(event.error ?? event.message)
+    frontendLog('error', `[GlobalError] ${msg}`)
   })
 
   window.addEventListener('unhandledrejection', (event) => {
     console.error('[main.tsx] Unhandled promise rejection:', event.reason)
+    const msg =
+      event.reason instanceof Error
+        ? event.reason.stack || event.reason.message
+        : String(event.reason)
+    frontendLog('error', `[UnhandledRejection] ${msg}`)
+  })
+
+  window.addEventListener('pagehide', () => {
+    MihomoWebSocket.cleanupAll()
   })
 
   window.addEventListener('beforeunload', () => {

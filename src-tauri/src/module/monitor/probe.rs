@@ -782,6 +782,8 @@ pub(crate) async fn get_current_profile_uid() -> Option<String> {
 
 /// 等待 Clash 内核 API 及代理组节点列表填充完毕
 /// 如果期间检测到 Profile 切换通知，立即返回 false，让调用方重新用新 Profile 操作
+// 启动轮询需兼顾退出信号、Profile 切换通知与多阶段 API 就绪判定
+#[allow(clippy::cognitive_complexity)]
 pub(crate) async fn wait_for_clash_ready() -> bool {
     let start_time = Instant::now();
     // 记录进入等待时的 Profile：PROFILE_SWITCH_NOTIFY 改为 notify_waiters() 后不再存储许可，
@@ -832,53 +834,52 @@ pub(crate) async fn wait_for_clash_ready() -> bool {
             return false;
         }
         let mihomo = crate::core::handle::Handle::mihomo().await.clone();
-        if let Ok(group_info) = mihomo.get_group_by_name("PROXY").await {
-            if let Some(all) = group_info.all {
-                if !all.is_empty() {
-                    logging!(info, Type::Lightweight, "[后台监测] 阶段 2 完成：代理节点列表已填充");
-                    // 阶段 3：等待物理网络探测通过
-                    // 开机启动场景下内核 API 与节点列表就绪早于物理网络（DHCP/DNS 尚未完成），
-                    // 若此时立即测速必然 all timeout。此处阻塞等待，从根源消除该现象。
-                    // 【注意】本探测本身是一次 DNS 解析（lookup_host 测速网址域名），因此它失败
-                    // 并不能证明链路不通，更不能据此放行——DNS 链未就绪时它恰好会一直失败。
-                    // 故无论成功还是超时，都继续进入阶段 4，由内核侧确认解析链是否可用。
-                    let start_time_3 = Instant::now();
-                    let mut net_probe_ok = false;
-                    while start_time_3.elapsed().as_secs() < 15 {
-                        if crate::core::handle::Handle::global().is_exiting() {
-                            logging!(info, Type::Lightweight, "[后台监测] 阶段 3 中断：应用正在退出");
-                            return false;
-                        }
-                        if is_profile_switched(&initial_uid).await {
-                            logging!(info, Type::Lightweight, "[后台监测] 阶段 3 中断：检测到 Profile 切换");
-                            return false;
-                        }
-                        if is_physical_network_online(2).await {
-                            logging!(info, Type::Lightweight, "[后台监测] 阶段 3 完成：物理网络已连通");
-                            net_probe_ok = true;
-                            break;
-                        }
-                        tokio::select! {
-                            _ = sleep(Duration::from_secs(1)) => {}
-                            _ = PROFILE_SWITCH_NOTIFY.notified() => {
-                                logging!(info, Type::Lightweight, "[后台监测] 阶段 3 中断：检测到 Profile 切换");
-                                return false;
-                            }
-                        }
+        if let Ok(group_info) = mihomo.get_group_by_name("PROXY").await
+            && let Some(all) = group_info.all
+            && !all.is_empty()
+        {
+            logging!(info, Type::Lightweight, "[后台监测] 阶段 2 完成：代理节点列表已填充");
+            // 阶段 3：等待物理网络探测通过
+            // 开机启动场景下内核 API 与节点列表就绪早于物理网络（DHCP/DNS 尚未完成），
+            // 若此时立即测速必然 all timeout。此处阻塞等待，从根源消除该现象。
+            // 【注意】本探测本身是一次 DNS 解析（lookup_host 测速网址域名），因此它失败
+            // 并不能证明链路不通，更不能据此放行——DNS 链未就绪时它恰好会一直失败。
+            // 故无论成功还是超时，都继续进入阶段 4，由内核侧确认解析链是否可用。
+            let start_time_3 = Instant::now();
+            let mut net_probe_ok = false;
+            while start_time_3.elapsed().as_secs() < 15 {
+                if crate::core::handle::Handle::global().is_exiting() {
+                    logging!(info, Type::Lightweight, "[后台监测] 阶段 3 中断：应用正在退出");
+                    return false;
+                }
+                if is_profile_switched(&initial_uid).await {
+                    logging!(info, Type::Lightweight, "[后台监测] 阶段 3 中断：检测到 Profile 切换");
+                    return false;
+                }
+                if is_physical_network_online(2).await {
+                    logging!(info, Type::Lightweight, "[后台监测] 阶段 3 完成：物理网络已连通");
+                    net_probe_ok = true;
+                    break;
+                }
+                tokio::select! {
+                    _ = sleep(Duration::from_secs(1)) => {}
+                    _ = PROFILE_SWITCH_NOTIFY.notified() => {
+                        logging!(info, Type::Lightweight, "[后台监测] 阶段 3 中断：检测到 Profile 切换");
+                        return false;
                     }
-                    if !net_probe_ok {
-                        logging!(
-                            warn,
-                            Type::Lightweight,
-                            "[后台监测] 阶段 3 超时：物理网络探测未通过，继续进入阶段 4 兜底"
-                        );
-                    }
-                    // 阶段 4：等待 mihomo DNS 解析链就绪（实测解析一个稳定域名，通后才放行测速）。
-                    // 阶段 3 只反映系统侧探测结果，仍需内核侧确认解析链可用，
-                    // 否则冷启动首轮测速会全 timeout。
-                    return wait_dns_resolver_ready(&initial_uid).await;
                 }
             }
+            if !net_probe_ok {
+                logging!(
+                    warn,
+                    Type::Lightweight,
+                    "[后台监测] 阶段 3 超时：物理网络探测未通过，继续进入阶段 4 兜底"
+                );
+            }
+            // 阶段 4：等待 mihomo DNS 解析链就绪（实测解析一个稳定域名，通后才放行测速）。
+            // 阶段 3 只反映系统侧探测结果，仍需内核侧确认解析链可用，
+            // 否则冷启动首轮测速会全 timeout。
+            return wait_dns_resolver_ready(&initial_uid).await;
         }
         tokio::select! {
             _ = sleep(Duration::from_millis(500)) => {}
@@ -961,36 +962,35 @@ pub(crate) async fn restore_profile_selected_nodes(profile_uid: &str) -> anyhow:
     let item = latest.get_item(profile_uid)?;
     if let Some(selected) = &item.selected {
         // Mini 单组架构：只恢复 PROXY 组
-        if let Some(entry) = selected.iter().find(|s| s.name.as_deref() == Some("PROXY")) {
-            if let (Some(_group), Some(node)) = (&entry.name, &entry.now) {
-                if !node.is_empty() {
-                    // 【治本修复②】恢复前校验节点是否在当前 filterText 子集内，
-                    // 越界（被污染的持久选择）或伪节点不还原，交由后续 auto-select 在子集内重选，
-                    // 避免"轻量唤醒后前端显示节点 ≠ 内核实际选路"的污染复现。
-                    let filter_text = get_filter_and_sort_config(profile_uid)
-                        .await
-                        .0
-                        .filter_text
-                        .trim()
-                        .to_string();
-                    if is_dummy_node(node)
-                        || crate::utils::node::is_confirmed_fake_node(node)
-                        || !match_node_filter(node, &filter_text)
-                    {
-                        logging!(
-                            warn,
-                            Type::Lightweight,
-                            "[后台监测] 跳过恢复越界/伪节点 {}（不在过滤范围「{}」内，疑似被污染的持久选择），交由自动选点重选",
-                            node,
-                            filter_text
-                        );
-                        return Ok(());
-                    }
-                    let mihomo = crate::core::handle::Handle::mihomo().await.clone();
-                    logging!(info, Type::Lightweight, "[后台监测] 恢复 PROXY 组选择节点: {}", node);
-                    let _ = mihomo.select_node_for_group("PROXY", node).await;
-                }
+        if let Some(entry) = selected.iter().find(|s| s.name.as_deref() == Some("PROXY"))
+            && let (Some(_group), Some(node)) = (&entry.name, &entry.now)
+            && !node.is_empty()
+        {
+            // 【治本修复②】恢复前校验节点是否在当前 filterText 子集内，
+            // 越界（被污染的持久选择）或伪节点不还原，交由后续 auto-select 在子集内重选，
+            // 避免"轻量唤醒后前端显示节点 ≠ 内核实际选路"的污染复现。
+            let filter_text = get_filter_and_sort_config(profile_uid)
+                .await
+                .0
+                .filter_text
+                .trim()
+                .to_string();
+            if is_dummy_node(node)
+                || crate::utils::node::is_confirmed_fake_node(node)
+                || !match_node_filter(node, &filter_text)
+            {
+                logging!(
+                    warn,
+                    Type::Lightweight,
+                    "[后台监测] 跳过恢复越界/伪节点 {}（不在过滤范围「{}」内，疑似被污染的持久选择），交由自动选点重选",
+                    node,
+                    filter_text
+                );
+                return Ok(());
             }
+            let mihomo = crate::core::handle::Handle::mihomo().await.clone();
+            logging!(info, Type::Lightweight, "[后台监测] 恢复 PROXY 组选择节点: {}", node);
+            let _ = mihomo.select_node_for_group("PROXY", node).await;
         }
     }
     Ok(())

@@ -292,6 +292,8 @@ impl CoreConfigValidator {
     }
 
     /// 内部验证配置文件的实现
+    // 子进程调用与多层退出态/错误码分支映射属同一校验入口
+    #[allow(clippy::cognitive_complexity)]
     async fn validate_config_internal_outcome(config_path: &str) -> Result<ValidationOutcome> {
         // 检查程序是否正在退出，如果是则跳过验证
         if handle::Handle::global().is_exiting() {

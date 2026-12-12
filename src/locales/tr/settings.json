@@ -596,6 +596,6 @@
     "settingDisabled": "Devre dışı bırakıldı",
     "tunSnifferUpdated": "TUN alan adı koklayıcı ayarı güncellendi",
     "autoLaunchVerifyFailed": "Otomatik başlatma doğrulanamadı; güvenlik yazılımı engellemiş olabilir",
-    "invalidPort": "Lütfen geçerli bir bağlantı noktası numarası girin (1-65535)"
+    "invalidPort": "Lütfen geçerli bir bağlantı noktası numarası girin (1000-65535)"
   }
 }

@@ -59,6 +59,11 @@ function ensureInitializedSync(): void {
   if (local) {
     headStateStore = local
   }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => {
+      void flushHeadStatePersist()
+    })
+  }
 }
 
 function notifyListeners(): void {

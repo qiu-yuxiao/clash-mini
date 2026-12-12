@@ -2,19 +2,113 @@ use crate::config::Config;
 use crate::utils::dirs;
 use clash_verge_logging::{Type, logging};
 use serde_yaml_ng::{Mapping, Value};
+use sha2::{Digest as _, Sha256};
 use std::collections::HashSet;
 
+fn is_file_type_provider(provider_map: &Mapping) -> bool {
+    provider_map
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(|t| t.trim().eq_ignore_ascii_case("file"))
+}
+
+fn sanitize_provider_file_stem(key: &str) -> std::string::String {
+    let mut stem = std::string::String::new();
+    let mut changed = false;
+    for ch in key.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            if stem.len() < 48 {
+                stem.push(ch);
+            } else {
+                changed = true;
+            }
+        } else {
+            changed = true;
+        }
+    }
+    if stem.is_empty() {
+        stem.push_str("provider");
+        changed = true;
+    }
+    if changed {
+        let mut hasher = Sha256::new();
+        hasher.update(key.as_bytes());
+        let digest = hasher.finalize();
+        format!(
+            "{stem}_{:02x}{:02x}{:02x}{:02x}",
+            digest[0], digest[1], digest[2], digest[3]
+        )
+    } else {
+        stem
+    }
+}
+
+fn is_safe_relative_provider_path(path: &str, expected_dir: &str) -> bool {
+    let trimmed = path.trim();
+    let prefix = format!("./{expected_dir}/");
+    let Some(rest) = trimmed.strip_prefix(&prefix) else {
+        return false;
+    };
+    !rest.is_empty()
+        && !rest.contains('/')
+        && !rest.contains('\\')
+        && !rest.contains("..")
+        && !rest.contains(':')
+        && !rest.contains('\0')
+        && rest != "."
+}
+
+fn alloc_sandboxed_provider_path(
+    key: &str,
+    expected_dir: &str,
+    ext: &str,
+    used_paths: &mut HashSet<std::string::String>,
+) -> std::string::String {
+    let stem = sanitize_provider_file_stem(key);
+    let mut candidate = format!("./{expected_dir}/{stem}.{ext}");
+    let mut idx = 2usize;
+    while !used_paths.insert(candidate.to_ascii_lowercase()) {
+        candidate = format!("./{expected_dir}/{stem}_{idx}.{ext}");
+        idx += 1;
+    }
+    candidate
+}
+
 /// 收敛所有远端 `proxy-providers.*.health-check` 为 `lazy: true`（BUG-399），
-/// 并清理因策略组重整而悬空的 `proxy-providers.*.proxy` 引用（BUG-425）。
+/// 清理因策略组重整而悬空的 `proxy-providers.*.proxy` 引用（BUG-425），
+/// 并强制拦截 `type: file` 与越界 `path`（P0-1c）。
 fn normalize_proxy_providers(config: &mut Mapping, valid_proxy_names: &HashSet<std::string::String>) {
     let Some(Value::Mapping(providers)) = config.get_mut("proxy-providers") else {
         return;
     };
+    let mut file_keys_to_remove = Vec::new();
     let mut keys_to_clean = Vec::new();
+    let mut used_paths: HashSet<std::string::String> = HashSet::new();
     for (k, provider_val) in providers.iter_mut() {
         let Some(provider_map) = provider_val.as_mapping_mut() else {
             continue;
         };
+        if is_file_type_provider(provider_map) {
+            file_keys_to_remove.push(k.clone());
+            continue;
+        }
+        let key_str = k.as_str().unwrap_or("provider");
+        let existing_path = provider_map
+            .get("path")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let needs_rewrite = match existing_path {
+            Some(p) if is_safe_relative_provider_path(p, "proxy_providers") => {
+                !used_paths.insert(p.to_ascii_lowercase())
+            }
+            _ => true,
+        };
+        if needs_rewrite {
+            let safe_path = alloc_sandboxed_provider_path(key_str, "proxy_providers", "yaml", &mut used_paths);
+            provider_map.insert(Value::from("path"), Value::from(safe_path));
+        }
+
         if let Some(Value::Mapping(hc)) = provider_map.get_mut("health-check") {
             hc.insert(Value::from("lazy"), Value::from(true));
         }
@@ -31,6 +125,16 @@ fn normalize_proxy_providers(config: &mut Mapping, valid_proxy_names: &HashSet<s
         }
     }
 
+    for k in file_keys_to_remove {
+        let label = k.as_str().unwrap_or("<unknown>").to_owned();
+        logging!(
+            warn,
+            Type::Config,
+            "已拦截并移除不安全的本地文件型 proxy-provider: {label}"
+        );
+        providers.remove(&k);
+    }
+
     for (key_val, provider_label, dangling_proxy) in keys_to_clean {
         if let Some(provider_map) = providers.get_mut(&key_val).and_then(Value::as_mapping_mut) {
             logging!(
@@ -43,6 +147,8 @@ fn normalize_proxy_providers(config: &mut Mapping, valid_proxy_names: &HashSet<s
     }
 }
 
+// Clash Mini 唯一协议全量配置归一管线（节点清洗/策略组折叠/固定规则链构建），按阶段顺序串联避免中间态不一致
+#[allow(clippy::cognitive_complexity)]
 pub(super) async fn enforce_mini_agreements(mut config: Mapping) -> Mapping {
     // 1. Extract all raw proxies from `proxies` sequence
     //    先收集全部有效 server 的原始条目再做拓扑分组：既拦截单条广告/结构横幅，
@@ -71,15 +177,15 @@ pub(super) async fn enforce_mini_agreements(mut config: Mapping) -> Mapping {
             // 拦截入组；节点定义保留在 proxies: 中（与 dummy 过滤同策略），只是
             // 不允许它成为 PROXY 组成员——否则内核重启后 Selector 落回首位死节点，
             // TUN 下全系统流量打进死地址触发 connect error 风暴。
-            if let Some(server) = m.get("server").and_then(Value::as_str) {
-                if !crate::utils::node::is_valid_node_server(server) {
-                    logging!(
-                        warn,
-                        Type::Config,
-                        "跳过 server 字段无效的节点: {name} (server={server:?})"
-                    );
-                    continue;
-                }
+            if let Some(server) = m.get("server").and_then(Value::as_str)
+                && !crate::utils::node::is_valid_node_server(server)
+            {
+                logging!(
+                    warn,
+                    Type::Config,
+                    "跳过 server 字段无效的节点: {name} (server={server:?})"
+                );
+                continue;
             }
             let fp = crate::utils::node::proxy_endpoint_fingerprint(m);
             if let Some(ref fp_str) = fp {
@@ -313,10 +419,47 @@ pub(super) async fn enforce_mini_agreements(mut config: Mapping) -> Mapping {
     }
 
     let mut rule_providers = Mapping::new();
-    for (k, v) in raw_rule_providers {
+    let mut used_rule_paths: HashSet<std::string::String> = HashSet::new();
+    used_rule_paths.insert("./ruleset/gfwlist.yaml".to_string());
+    for (k, mut v) in raw_rule_providers {
         if let Some(name) = k.as_str()
+            && name != "gfwlist"
             && referenced_providers.contains(name)
         {
+            if let Some(rp_map) = v.as_mapping_mut() {
+                if is_file_type_provider(rp_map) {
+                    logging!(
+                        warn,
+                        Type::Config,
+                        "已拦截并移除不安全的本地文件型 rule-provider: {name}"
+                    );
+                    continue;
+                }
+                let ext = if rp_map
+                    .get("format")
+                    .and_then(Value::as_str)
+                    .is_some_and(|f| f.trim().eq_ignore_ascii_case("mrs"))
+                {
+                    "mrs"
+                } else {
+                    "yaml"
+                };
+                let existing_path = rp_map
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                let needs_rewrite = match existing_path {
+                    Some(p) if is_safe_relative_provider_path(p, "ruleset") => {
+                        !used_rule_paths.insert(p.to_ascii_lowercase())
+                    }
+                    _ => true,
+                };
+                if needs_rewrite {
+                    let safe_path = alloc_sandboxed_provider_path(name, "ruleset", ext, &mut used_rule_paths);
+                    rp_map.insert(Value::from("path"), Value::from(safe_path));
+                }
+            }
             rule_providers.insert(k, v);
         }
     }
@@ -493,6 +636,14 @@ fn merge_proxy_providers_with_maps(
             let final_key_str = final_key.as_str().unwrap_or("provider");
 
             if let Some(provider_map) = v.as_mapping_mut() {
+                if is_file_type_provider(provider_map) {
+                    logging!(
+                        warn,
+                        Type::Config,
+                        "已拦截并跳过订阅中的本地文件型 proxy-provider: {final_key_str}"
+                    );
+                    continue;
+                }
                 if let Some(proxy_target) = provider_map.get("proxy").and_then(Value::as_str).map(str::trim)
                     && !proxy_target.is_empty()
                     && !matches!(proxy_target, "DIRECT" | "REJECT" | "PROXY")
@@ -508,13 +659,16 @@ fn merge_proxy_providers_with_maps(
                     .and_then(Value::as_str)
                     .map(str::trim)
                     .filter(|s| !s.is_empty());
-                if let Some(p) = existing_path {
-                    let norm = p.to_ascii_lowercase();
-                    if !used_paths.insert(norm) {
-                        let isolated_path = format!("./proxy_providers/{final_key_str}.yaml");
-                        used_paths.insert(isolated_path.to_ascii_lowercase());
-                        provider_map.insert(Value::from("path"), Value::from(isolated_path));
+                let needs_rewrite = match existing_path {
+                    Some(p) if is_safe_relative_provider_path(p, "proxy_providers") => {
+                        !used_paths.insert(p.to_ascii_lowercase())
                     }
+                    _ => true,
+                };
+                if needs_rewrite {
+                    let isolated_path =
+                        alloc_sandboxed_provider_path(final_key_str, "proxy_providers", "yaml", &mut used_paths);
+                    provider_map.insert(Value::from("path"), Value::from(isolated_path));
                 }
             }
 

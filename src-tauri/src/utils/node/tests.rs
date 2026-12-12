@@ -74,6 +74,8 @@ fn test_dummy_node_leak_side() {
 }
 
 #[test]
+// 集中覆盖过滤表达式各类语法组合用例，保持单测内完整可读性
+#[allow(clippy::cognitive_complexity)]
 fn test_match_node_filter() {
     // 空值、纯空白及孤立符号全部放行（避免输入未完成时列表闪烁清空）
     for empty in ["", "   ", "-", "!", "！", "|", "｜", "  -  "] {

@@ -47,13 +47,12 @@
     "security": {
       "capabilities": ["desktop-capability", "migrated"],
       "assetProtocol": {
-        "enable": true,
+        "enable": false,
         "scope": {
-          "allow": ["$APPDATA/**", "$APPLOCALDATA/**"],
-          "requireLiteralLeadingDot": false
+          "allow": []
         }
       },
-      "csp": "default-src 'self'; img-src 'self' data: asset: http://asset.localhost https://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
     }
   }
 }

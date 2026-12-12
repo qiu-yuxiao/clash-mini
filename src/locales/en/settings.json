@@ -596,6 +596,6 @@
     "settingDisabled": "Disabled",
     "tunSnifferUpdated": "TUN domain sniffer updated",
     "autoLaunchVerifyFailed": "Auto-launch verification failed; it may be blocked by security software",
-    "invalidPort": "Please enter a valid port number (1-65535)"
+    "invalidPort": "Please enter a valid port number (1000-65535)"
   }
 }

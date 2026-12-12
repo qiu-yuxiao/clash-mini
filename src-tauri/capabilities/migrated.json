@@ -52,7 +52,6 @@
     "core:window:allow-is-focused",
     "core:window:allow-is-fullscreen",
     "core:window:allow-outer-size",
-    "shell:allow-open",
     "dialog:allow-open",
     "process:allow-restart",
     "process:allow-exit",

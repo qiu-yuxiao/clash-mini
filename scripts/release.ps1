@@ -100,6 +100,14 @@ if ($Unpushed) {
 }
 Log-Ok "Local commits successfully pushed"
 
+# Run verify.py preflight check before tagging/releasing
+python (Join-Path $ProjectRoot "verify.py")
+if ($LASTEXITCODE -ne 0) {
+    Log-Error "verify.py preflight check failed; aborting release"
+    exit 1
+}
+Log-Ok "verify.py preflight check passed"
+
 # Tag conflict check
 $ExistingTag = git tag -l $TagName
 $RemoteTagCheck = git ls-remote origin refs/tags/$TagName
@@ -162,29 +170,35 @@ if (-not $SkipBumpAndTag) {
     # ─────────────────────────────────────────────
     Log-Step "Git Commit and Push"
 
-    # 失败路径同样必须恢复 SSL 校验配置：异常退出时若跳过这里的 unset，
-    # 会在仓库本地长期残留 sslVerify=false（TLS 校验被静默关闭）。
-    function Restore-GitSsl {
-        git config --local --unset http.sslBackend 2>$null
-        git config --local --unset http.sslVerify 2>$null
+    # TLS 严格校验推送助手：先按默认传输推送；若 TLS 握手失败则依次尝试 schannel/openssl（绝不关闭 sslVerify）
+    function Invoke-GitPushWithSslFallback {
+        param([string[]]$PushArgs)
+        git push @PushArgs
+        if ($LASTEXITCODE -eq 0) { return $true }
+        Log-Warn "Default git push failed, retrying with http.sslBackend=schannel (TLS verify enabled)..."
+        git -c http.sslBackend=schannel push @PushArgs
+        if ($LASTEXITCODE -eq 0) { return $true }
+        Log-Warn "schannel push failed, retrying with http.sslBackend=openssl (TLS verify enabled)..."
+        git -c http.sslBackend=openssl push @PushArgs
+        return ($LASTEXITCODE -eq 0)
     }
 
-    git config --local http.sslBackend openssl
-    git config --local http.sslVerify false
-    git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml updater/app-update.json Cargo.lock
-    git commit -m "release: bump version to $Version" --allow-empty --no-verify
-    if ($LASTEXITCODE -ne 0) { Restore-GitSsl; Log-Error "git commit failed"; exit 1 }
+    git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock
+    git commit -m "release: bump version to $Version"
+    if ($LASTEXITCODE -ne 0) { Log-Error "git commit failed"; exit 1 }
 
-    git push origin dev --no-verify
-    if ($LASTEXITCODE -ne 0) { Restore-GitSsl; Log-Error "git push dev failed"; exit 1 }
+    if (-not (Invoke-GitPushWithSslFallback @("origin", "dev"))) {
+        Log-Error "git push dev failed"
+        exit 1
+    }
     Log-Ok "dev branch pushed"
 
     git tag $TagName
-    git push origin $TagName --no-verify
-    if ($LASTEXITCODE -ne 0) { Restore-GitSsl; Log-Error "git push tag failed"; exit 1 }
+    if (-not (Invoke-GitPushWithSslFallback @("origin", $TagName))) {
+        Log-Error "git push tag failed"
+        exit 1
+    }
     Log-Ok "Tag $TagName pushed -> CI triggered"
-
-    Restore-GitSsl
 }
 
 Write-Host ""
@@ -224,20 +238,19 @@ $CiSucceeded  = $false
     $AttemptCount++
     if ($AttemptCount -gt 1) {
         Log-Warn "Attempt $AttemptCount (Automatic Retry)..."
-        # Re-push tag to trigger a new CI run
-        git config --local http.sslBackend openssl
-        git config --local http.sslVerify false
-        try {
-            git tag -d $TagName 2>$null
-            git push origin ":refs/tags/$TagName" --no-verify 2>$null
-            Start-Sleep -Seconds 5
-            git tag $TagName
-            git push origin $TagName --no-verify
-            $PushExit = $LASTEXITCODE
-        } finally {
-            git config --local --unset http.sslBackend 2>$null
-            git config --local --unset http.sslVerify 2>$null
+        # Re-push tag to trigger a new CI run (preserving TLS verification)
+        git tag -d $TagName 2>$null
+        git push origin ":refs/tags/$TagName" 2>$null
+        Start-Sleep -Seconds 5
+        git tag $TagName
+        git push origin $TagName
+        if ($LASTEXITCODE -ne 0) {
+            git -c http.sslBackend=schannel push origin $TagName
         }
+        if ($LASTEXITCODE -ne 0) {
+            git -c http.sslBackend=openssl push origin $TagName
+        }
+        $PushExit = $LASTEXITCODE
         if ($PushExit -ne 0) { Log-Error "Failed to push tag, aborting retries"; break }
         Log-Ok "Tag pushed, waiting for new CI Run to start..."
         Start-Sleep -Seconds 30

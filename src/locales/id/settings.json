@@ -596,6 +596,6 @@
     "settingDisabled": "Dinonaktifkan",
     "tunSnifferUpdated": "Pengaturan sniffer domain TUN diperbarui",
     "autoLaunchVerifyFailed": "Verifikasi status mulai otomatis gagal; mungkin diblokir perangkat lunak keamanan",
-    "invalidPort": "Masukkan nomor port yang valid (1-65535)"
+    "invalidPort": "Masukkan nomor port yang valid (1000-65535)"
   }
 }

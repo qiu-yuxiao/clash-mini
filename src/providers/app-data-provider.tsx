@@ -19,7 +19,7 @@ import {
 import { queryClient } from '@/services/query-client'
 import type { IProxyGroupItem } from '@/types/clash'
 import { isDummyNode } from '@/utils/node'
-import type { Proxy as ProxyNode, ProxyProvider } from 'tauri-plugin-mihomo-api'
+import type { Proxy as ProxyNode } from 'tauri-plugin-mihomo-api'
 
 import {
   ClashConfigContext,
@@ -336,10 +336,7 @@ export const AppDataProvider = ({
   const proxiesValue = useMemo(
     () => ({
       proxies: proxiesData,
-      proxyProviders: (proxyProviders || {}) as unknown as Record<
-        string,
-        ProxyProvider | undefined
-      >,
+      proxyProviders: proxyProviders ?? {},
       isProxiesPending,
     }),
     [proxiesData, proxyProviders, isProxiesPending],

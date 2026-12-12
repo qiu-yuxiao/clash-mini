@@ -551,29 +551,99 @@ pub(super) fn parse_sip008_json(text: &str) -> Option<Mapping> {
     Some(result)
 }
 
-fn try_parse_structured_subscription(text: &str) -> Option<(Mapping, smartstring::alias::String)> {
+const MAX_YAML_ALIAS_REFS: usize = 2000;
+
+/// 预检 YAML 别名展开引用数量，防止恶意构造超大别名炸弹在反序列化期耗尽内存（P1-6）
+fn validate_yaml_alias_budget(text: &str) -> Result<()> {
+    let bytes = text.as_bytes();
+    let mut alias_refs = 0usize;
+    let mut i = 0usize;
+    let mut in_single_quote = false;
+    let mut in_double_quote = false;
+    let mut at_line_start = true;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\n' || b == b'\r' {
+            in_single_quote = false;
+            in_double_quote = false;
+            at_line_start = true;
+            i += 1;
+            continue;
+        }
+        if !in_single_quote && !in_double_quote {
+            if b == b'#' && (at_line_start || bytes.get(i.wrapping_sub(1)).is_some_and(u8::is_ascii_whitespace)) {
+                while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
+                    i += 1;
+                }
+                continue;
+            }
+            if b == b'\'' {
+                in_single_quote = true;
+                at_line_start = false;
+                i += 1;
+                continue;
+            }
+            if b == b'"' {
+                in_double_quote = true;
+                at_line_start = false;
+                i += 1;
+                continue;
+            }
+            if b == b'*' {
+                let prev_delim = at_line_start
+                    || bytes
+                        .get(i.wrapping_sub(1))
+                        .is_some_and(|p| p.is_ascii_whitespace() || matches!(p, b'[' | b',' | b':' | b'-'));
+                let next_ident = bytes
+                    .get(i + 1)
+                    .is_some_and(|n| n.is_ascii_alphanumeric() || matches!(n, b'_' | b'-'));
+                if prev_delim && next_ident {
+                    alias_refs += 1;
+                    if alias_refs > MAX_YAML_ALIAS_REFS {
+                        anyhow::bail!("订阅 YAML 包含过多别名展开引用 (>{MAX_YAML_ALIAS_REFS})，已拒绝解析");
+                    }
+                }
+            }
+        } else if in_single_quote && b == b'\'' {
+            in_single_quote = false;
+        } else if in_double_quote && b == b'"' && bytes.get(i.wrapping_sub(1)) != Some(&b'\\') {
+            in_double_quote = false;
+        }
+
+        if !b.is_ascii_whitespace() {
+            at_line_start = false;
+        }
+        i += 1;
+    }
+
+    Ok(())
+}
+
+fn try_parse_structured_subscription(text: &str) -> Result<Option<(Mapping, smartstring::alias::String)>> {
+    validate_yaml_alias_budget(text)?;
     if let Ok(y) = serde_yaml_ng::from_str::<Mapping>(text)
         && (y.contains_key("proxies") || y.contains_key("proxy-providers"))
     {
-        return Some((y, text.to_string().into()));
+        return Ok(Some((y, text.to_string().into())));
     }
     if let Some(parsed) = parse_singbox_json(text).or_else(|| parse_sip008_json(text)) {
         let serialized = serde_yaml_ng::to_string(&parsed).unwrap_or_default().into();
-        return Some((parsed, serialized));
+        return Ok(Some((parsed, serialized)));
     }
-    None
+    Ok(None)
 }
 
 /// 统一订阅载荷解析管道：Clash YAML → sing-box / SIP008 JSON → Base64 解码再探 → URI 列表回退。
 pub fn parse_subscription_payload(data: &str) -> Result<(Mapping, smartstring::alias::String)> {
     let data = data.trim_start_matches('\u{feff}');
-    if let Some(res) = try_parse_structured_subscription(data) {
+    if let Some(res) = try_parse_structured_subscription(data)? {
         return Ok(res);
     }
 
     let decoded_str_opt = decode_base64_robust(data).and_then(|bytes| String::from_utf8(bytes).ok());
     if let Some(ref decoded_str) = decoded_str_opt
-        && let Some(res) = try_parse_structured_subscription(decoded_str.trim_start_matches('\u{feff}'))
+        && let Some(res) = try_parse_structured_subscription(decoded_str.trim_start_matches('\u{feff}'))?
     {
         return Ok(res);
     }

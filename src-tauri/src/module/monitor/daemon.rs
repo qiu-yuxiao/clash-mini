@@ -267,29 +267,29 @@ pub fn start_background_monitor() {
                 // 窗口存在则交给前端，此处不动作。进入轻量模式（lightweight.rs B4）也会选点，
                 // 二者由 trigger_backend_auto_select 内部的 AUTO_SELECT_RUNNING 互斥，不会重复执行。
                 let window_state = crate::utils::window_manager::WindowManager::get_main_window_state();
-                if matches!(window_state, crate::utils::window_manager::WindowState::NotExist) {
-                    if let Some(uid) = get_current_profile_uid().await {
-                        let _ = restore_profile_selected_nodes(&uid).await;
-                        // 最高方针「连续性优先」（Sync-22）：持久出口仍有效时只做全组测速刷新，
-                        // 不按最快节点覆盖用户选择；仅当出口结构性失效才允许重选。
-                        // 前序 wait_for_clash_ready 已通过，跳过冗余等待；结果经事件回写前端 UI。
-                        let select = !has_usable_persisted_exit(&uid).await;
-                        if let Ok(outcome) = trigger_backend_auto_select(&uid, None, 0, select, true).await
-                            && !select
-                        {
-                            let cur_active = get_active_node_name().await;
-                            if should_seed_boot_probe_failure(cur_active.as_deref(), &outcome) {
-                                logging!(
-                                    info,
-                                    Type::Lightweight,
-                                    "[后台监测] 启动纯测速发现持久节点 {:?} 超时不可达且同组存在健康候选，计入第 1 次失败并进入 3s 快速复核",
-                                    cur_active
-                                );
-                                last_active_node = cur_active;
-                                consecutive_fails = 1;
-                                is_retry_mode = true;
-                                last_check_time = Instant::now();
-                            }
+                if matches!(window_state, crate::utils::window_manager::WindowState::NotExist)
+                    && let Some(uid) = get_current_profile_uid().await
+                {
+                    let _ = restore_profile_selected_nodes(&uid).await;
+                    // 最高方针「连续性优先」（Sync-22）：持久出口仍有效时只做全组测速刷新，
+                    // 不按最快节点覆盖用户选择；仅当出口结构性失效才允许重选。
+                    // 前序 wait_for_clash_ready 已通过，跳过冗余等待；结果经事件回写前端 UI。
+                    let select = !has_usable_persisted_exit(&uid).await;
+                    if let Ok(outcome) = trigger_backend_auto_select(&uid, None, 0, select, true).await
+                        && !select
+                    {
+                        let cur_active = get_active_node_name().await;
+                        if should_seed_boot_probe_failure(cur_active.as_deref(), &outcome) {
+                            logging!(
+                                info,
+                                Type::Lightweight,
+                                "[后台监测] 启动纯测速发现持久节点 {:?} 超时不可达且同组存在健康候选，计入第 1 次失败并进入 3s 快速复核",
+                                cur_active
+                            );
+                            last_active_node = cur_active;
+                            consecutive_fails = 1;
+                            is_retry_mode = true;
+                            last_check_time = Instant::now();
                         }
                     }
                 }
@@ -974,7 +974,7 @@ async fn apply_self_heal_auto_select_result(
 
 // 统一记账函数历史上就承载多条自愈入口的计数/冷却/告警状态，S3 起新增裁决来源、
 // S4 起新增切换速率窗口，参数数量随之增长；项目既有惯例允许此处保留显式参数列表。
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
 async fn self_heal_with_accounting(
     profile_uid: &str,
     dead_node: Option<&str>,

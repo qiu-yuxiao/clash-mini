@@ -84,21 +84,8 @@ def bump_cargo_toml(root: Path, version: str):
         print(f'  [OK] Cargo.toml            {old_version} -> {version}')
 
 
-def bump_app_update_json(root: Path, version: str):
-    path = root / 'updater' / 'app-update.json'
-    data = json.loads(path.read_text(encoding='utf-8'))
-    old_version = data.get('version', '?')
-    data['version'] = version
-    data['notes'] = f'Clash Mini v{version}'
-    data['pub_date'] = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    platforms = data.setdefault('platforms', {})
-    win64 = platforms.setdefault('windows-x86_64', {})
-    win64['url'] = (
-        f'https://github.com/qiu-yuxiao/clash-mini/releases/download/'
-        f'v{version}/Clash.Mini_{version}_x64-setup.exe'
-    )
-    write_utf8_lf(path, json.dumps(data, indent=2, ensure_ascii=False) + '\n')
-    print(f'  [OK] updater/app-update.json {old_version} -> {version}')
+# 注意：updater/app-update.json 不得在此预写入（由 release.yml 的 Publish/update_dev 在正式发布后从 latest.json 同步），
+# 以保证客户端仅在对应版本安装包与 .sig 全部就绪后才发现新版本（clash_mini_silent_release.md）。
 
 
 def format_json_files(root: Path):
@@ -106,7 +93,7 @@ def format_json_files(root: Path):
     if not pnpm_bin:
         print('  [WARN] pnpm not found in PATH, skipped biome formatting')
         return
-    targets = ['package.json', 'src-tauri/tauri.conf.json', 'updater/app-update.json']
+    targets = ['package.json', 'src-tauri/tauri.conf.json']
     result = subprocess.run(
         [pnpm_bin, 'exec', 'biome', 'format', '--write', *targets],
         cwd=str(root),
@@ -143,7 +130,6 @@ def main():
         bump_package_json(root, version)
         bump_tauri_conf(root, version)
         bump_cargo_toml(root, version)
-        bump_app_update_json(root, version)
         format_json_files(root)
     except FileNotFoundError as e:
         print(f'\n[ERROR] File not found: {e}')

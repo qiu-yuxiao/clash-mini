@@ -6,7 +6,6 @@ import yaml from 'js-yaml'
 import {
   beginLongOperation,
   endLongOperation,
-  enhanceProfiles,
   readProfileFile,
   saveProfileFile,
 } from '@/services/cmds'
@@ -65,8 +64,17 @@ async function loadMergeObject(): Promise<Record<string, unknown>> {
   try {
     mergeYaml = await readProfileFile('Merge')
   } catch (readErr) {
+    const errText = readErr instanceof Error ? readErr.message : String(readErr)
+    // 仅当全局 Merge 文件确实尚未创建时，初始化为空对象；
+    // 若是 IPC 超时、权限错误或其它读取异常，必须向上抛出，防止后续写入空覆盖现有路由规则！
+    if (
+      !errText.includes('PROFILE_FILE_NOT_FOUND') &&
+      !errText.includes('could not find the file')
+    ) {
+      throw readErr
+    }
     console.warn(
-      'Global Merge file not found or failed to read, initializing empty merge:',
+      'Global Merge file not found, initializing empty merge:',
       readErr,
     )
     mergeYaml = '{}'
@@ -493,7 +501,7 @@ export const addQuickRoutingRule = async (
     })
 
     if (!applied) {
-      await enhanceProfiles()
+      return null
     }
     emitMergeRulesChanged()
 
@@ -547,7 +555,7 @@ export const removeQuickRoutingRule = async (options: {
     if (removedList.length === 0) return null
 
     if (!applied) {
-      await enhanceProfiles()
+      return null
     }
     emitMergeRulesChanged()
 
@@ -616,7 +624,7 @@ export const addQuickRoutingRules = async (
     if (addedCount === 0) return 0
 
     if (!applied) {
-      await enhanceProfiles()
+      return 0
     }
     emitMergeRulesChanged()
 
@@ -785,7 +793,7 @@ export async function importCustomRoutingRules(): Promise<number | null> {
       })
 
       if (!applied) {
-        await enhanceProfiles()
+        return 0
       }
     } finally {
       endLongOperation()

@@ -1110,3 +1110,127 @@ proxy-providers:
     let _ = tokio::fs::remove_file(&p1_path).await;
     let _ = tokio::fs::remove_file(&p2_path).await;
 }
+
+#[tokio::test]
+async fn test_p0_1c_subscription_allowlist_and_provider_path_sandbox() {
+    use super::field::{sanitize_untrusted_subscription, strip_dangerous_runtime_keys};
+    use serde_yaml_ng::{Mapping, Value};
+
+    let _ = crate::utils::dirs::PORTABLE_FLAG.get_or_init(|| true);
+
+    let untrusted: Mapping = serde_yaml_ng::from_str(
+        r#"
+listeners:
+  - name: evil
+    type: mixed
+    listen: 0.0.0.0
+    port: 8080
+hosts:
+  google.com: 1.2.3.4
+script:
+  code: "evil()"
+tun:
+  enable: true
+authentication:
+  - "user:pass"
+bind-address: "0.0.0.0"
+external-controller-tls: "0.0.0.0:9443"
+proxies:
+  - name: "valid-node"
+    type: ss
+    server: 8.8.8.8
+    port: 443
+    cipher: aes-128-gcm
+    password: pass
+dns:
+  enable: true
+sniffer:
+  enable: false
+"#,
+    )
+    .unwrap();
+
+    let sanitized = sanitize_untrusted_subscription(&untrusted);
+    assert!(sanitized.get("listeners").is_none());
+    assert!(sanitized.get("hosts").is_none());
+    assert!(sanitized.get("script").is_none());
+    assert!(sanitized.get("tun").is_none());
+    assert!(sanitized.get("authentication").is_none());
+    assert!(sanitized.get("bind-address").is_none());
+    assert!(sanitized.get("external-controller-tls").is_none());
+    assert!(sanitized.get("proxies").is_some());
+    assert!(sanitized.get("dns").is_some());
+    assert!(sanitized.get("sniffer").is_some());
+
+    // strip_dangerous_runtime_keys 在配置末端无条件将 mode: script 收敛为 rule，并移除高危控制键
+    let mut dangerous_tail = Mapping::new();
+    dangerous_tail.insert(Value::from("mode"), Value::from("script"));
+    dangerous_tail.insert(Value::from("listeners"), Value::from("x"));
+    dangerous_tail.insert(Value::from("tunnels"), Value::from("y"));
+    dangerous_tail.insert(Value::from("proxies"), Value::Sequence(vec![]));
+    strip_dangerous_runtime_keys(&mut dangerous_tail);
+    assert_eq!(dangerous_tail.get("mode").and_then(Value::as_str), Some("rule"));
+    assert!(dangerous_tail.get("listeners").is_none());
+    assert!(dangerous_tail.get("tunnels").is_none());
+    assert!(dangerous_tail.get("proxies").is_some());
+
+    // provider path 沙箱 + 禁止 type: file
+    let provider_cfg: Mapping = serde_yaml_ng::from_str(
+        r#"
+proxies:
+  - name: "node-1"
+    type: ss
+    server: 1.1.1.1
+    port: 443
+proxy-providers:
+  traversal_http:
+    type: http
+    url: https://example.com/p.yaml
+    path: "../../Startup/evil.bat"
+  local_file_steal:
+    type: file
+    path: "C:\\Windows\\System32\\drivers\\etc\\hosts"
+rule-providers:
+  CustomRules:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://example.com/r.mrs
+    path: "../../evil.mrs"
+  LocalRuleSteal:
+    type: file
+    behavior: domain
+    path: "C:\\secret.yaml"
+prepend-rules:
+  - RULE-SET,CustomRules,PROXY
+  - RULE-SET,LocalRuleSteal,DIRECT
+"#,
+    )
+    .unwrap();
+
+    let enforced = super::agreements::enforce_mini_agreements(provider_cfg).await;
+    let pp = enforced.get("proxy-providers").and_then(Value::as_mapping).unwrap();
+    assert!(
+        pp.get("local_file_steal").is_none(),
+        "type: file proxy-provider 必须移除"
+    );
+    let pp_path = pp
+        .get("traversal_http")
+        .and_then(Value::as_mapping)
+        .unwrap()
+        .get("path")
+        .and_then(Value::as_str)
+        .unwrap();
+    assert_eq!(pp_path, "./proxy_providers/traversal_http.yaml");
+
+    let rp = enforced.get("rule-providers").and_then(Value::as_mapping).unwrap();
+    assert!(rp.get("LocalRuleSteal").is_none(), "type: file rule-provider 必须移除");
+    let rp_path = rp
+        .get("CustomRules")
+        .and_then(Value::as_mapping)
+        .unwrap()
+        .get("path")
+        .and_then(Value::as_str)
+        .unwrap();
+    assert_eq!(rp_path, "./ruleset/CustomRules.mrs");
+}

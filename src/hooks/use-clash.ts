@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { useLockFn } from 'ahooks'
+import i18next from 'i18next'
+import { useCallback } from 'react'
 
 import { getClashInfo, patchClashConfig } from '@/services/cmds'
 import { getVersionWithTimeout } from '@/services/mihomo-api'
 import { queryClient } from '@/services/query-client'
 import type { IConfigData } from '@/types/clash'
+import { createSerialQueue } from '@/utils/async-queue'
+
+const clashMutationQueue = createSerialQueue()
 
 const PORT_KEYS = [
   'port',
@@ -33,11 +37,8 @@ const hasClashInfoPayload = (patch: ClashInfoPatch) =>
   patch.secret != null
 
 const validatePortRange = (port: number) => {
-  if (port < 1000) {
-    throw new Error('The port should not < 1000')
-  }
-  if (port > 65535) {
-    throw new Error('The port should not > 65535')
+  if (!Number.isInteger(port) || port < 1000 || port > 65535) {
+    throw new Error(i18next.t(($) => $.settings.mini.invalidPort))
   }
 }
 
@@ -71,15 +72,19 @@ export const useClashInfo = () => {
     queryFn: getClashInfo,
   })
 
-  const patchInfo = useLockFn(async (patch: ClashInfoPatch) => {
-    if (!hasClashInfoPayload(patch)) return
+  const patchInfo = useCallback(
+    (patch: ClashInfoPatch) =>
+      clashMutationQueue(async () => {
+        if (!hasClashInfoPayload(patch)) return
 
-    validatePorts(patch)
+        validatePorts(patch)
 
-    await patchClashConfig(patch)
-    mutateInfo()
-    queryClient.invalidateQueries({ queryKey: ['getClashConfig'] })
-  })
+        await patchClashConfig(patch)
+        mutateInfo()
+        queryClient.invalidateQueries({ queryKey: ['getClashConfig'] })
+      }),
+    [mutateInfo],
+  )
 
   return {
     clashInfo,

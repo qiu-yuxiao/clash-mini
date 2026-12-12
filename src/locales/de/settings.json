@@ -596,6 +596,6 @@
     "settingDisabled": "Deaktiviert",
     "tunSnifferUpdated": "TUN-Domain-Sniffer aktualisiert",
     "autoLaunchVerifyFailed": "Autostart-Überprüfung fehlgeschlagen; möglicherweise blockiert",
-    "invalidPort": "Bitte geben Sie eine gültige Portnummer ein (1-65535)"
+    "invalidPort": "Bitte geben Sie eine gültige Portnummer ein (1000-65535)"
   }
 }

@@ -60,7 +60,7 @@ args = [
 
 [tasks.frontend-format]
 description = "Frontend format checks"
-dependencies = ["i18n-format", "i18n-types", "git-add", "lint-staged"]
+dependencies = ["i18n-format", "i18n-types", "lint-staged", "git-add"]
 
 # --- Git Hooks ---
 
@@ -73,9 +73,9 @@ description = "Pre-push checks: lint, typecheck and version consistency"
 dependencies = ["rust-clippy", "typecheck", "check-version-consistency"]
 
 [tasks.check-version-consistency]
-description = "Ensure version consistency across Cargo.toml, app-update.json, package.json, and tauri.conf.json"
+description = "Ensure version consistency across Cargo.toml, package.json, and tauri.conf.json"
 command = "python"
 args = [
   "-c",
-  "import re, json, sys; c=open('src-tauri/Cargo.toml').read(); u=open('updater/app-update.json').read(); p=json.load(open('package.json')); t=json.load(open('src-tauri/tauri.conf.json')); cv=re.search(r'^version\\s*=\\s*\"([^\"]+)\"', c, re.M).group(1); uv=re.search(r'\"version\"\\s*:\\s*\"([^\"]+)\"', u).group(1); pv=p.get('version'); tv=t.get('version'); (print(f'OK: {cv}') if cv==uv==pv==tv else (print(f'ERROR: Mismatch! Cargo={cv} Update={uv} Package={pv} Tauri={tv}') or sys.exit(1)))"
+  "import re, json, sys; c=open('src-tauri/Cargo.toml', encoding='utf-8').read(); p=json.load(open('package.json', encoding='utf-8')); t=json.load(open('src-tauri/tauri.conf.json', encoding='utf-8')); cv=re.search(r'^version\\s*=\\s*\"([^\"]+)\"', c, re.M).group(1); pv=p.get('version'); tv=t.get('version'); (print(f'OK: {cv}') if cv==pv==tv else (print(f'ERROR: Mismatch! Cargo={cv} Package={pv} Tauri={tv}') or sys.exit(1)))"
 ]

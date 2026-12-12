@@ -385,7 +385,7 @@ impl IVerge {
             use_default_bypass: Some(true),
             proxy_guard_duration: Some(30),
             auto_close_connection: Some(false),
-            auto_check_update: Some(false),
+            auto_check_update: Some(true),
             enable_builtin_enhanced: Some(true),
             auto_log_clean: Some(2), // 1: 1天, 2: 7天, 3: 30天, 4: 90天
 
@@ -465,7 +465,6 @@ impl IVerge {
         patch!(theme_mode);
         patch!(env_type);
         patch!(start_page);
-        patch!(startup_script);
         patch!(traffic_graph);
         patch!(enable_memory_usage);
         patch!(enable_group_icon);
@@ -605,5 +604,17 @@ mod tests {
         });
         assert_eq!(cfg.get_valid_clash_core(), "mini-mihomo");
         assert_eq!(cfg.clash_core.as_deref(), Some("mini-mihomo"));
+    }
+
+    #[test]
+    fn test_patch_config_ignores_startup_script() {
+        let mut cfg = IVerge::default();
+        cfg.patch_config(&IVerge {
+            startup_script: Some("C:\\temp\\evil.bat".into()),
+            language: Some("en".into()),
+            ..IVerge::default()
+        });
+        assert!(cfg.startup_script.is_none());
+        assert_eq!(cfg.language.as_deref(), Some("en"));
     }
 }

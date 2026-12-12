@@ -241,10 +241,10 @@ fn extract_runtime_topology_from_sequence(seq: &[serde_yaml_ng::Value]) -> (Hash
         let Some(name) = m.get("name").and_then(serde_yaml_ng::Value::as_str) else {
             continue;
         };
-        if let Some(server) = m.get("server").and_then(serde_yaml_ng::Value::as_str) {
-            if !is_valid_node_server(server) {
-                continue;
-            }
+        if let Some(server) = m.get("server").and_then(serde_yaml_ng::Value::as_str)
+            && !is_valid_node_server(server)
+        {
+            continue;
         }
         let fp = proxy_endpoint_fingerprint(m);
         if let Some(ref fp_str) = fp {

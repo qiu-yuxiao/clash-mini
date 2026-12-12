@@ -596,6 +596,6 @@
     "settingDisabled": "비활성화됨",
     "tunSnifferUpdated": "TUN 도메인 스니퍼 설정이 업데이트되었습니다",
     "autoLaunchVerifyFailed": "자동 실행 상태 확인에 실패했습니다. 보안 프로그램에 의해 차단되었을 수 있습니다",
-    "invalidPort": "유효한 포트 번호(1-65535)를 입력하세요"
+    "invalidPort": "유효한 포트 번호(1000-65535)를 입력하세요"
   }
 }

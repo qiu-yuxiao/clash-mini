@@ -3,6 +3,10 @@ name: Clippy Lint
 on:
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 env:
   HUSKY: 0
 
@@ -25,6 +29,9 @@ jobs:
           filters: |
             rust:
               - 'src-tauri/**'
+              - 'crates/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
 
       - name: Skip if src-tauri not changed
         if: github.event_name != 'workflow_dispatch' && steps.check_changes.outputs.rust != 'true'
@@ -43,9 +50,8 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Install Rust Stable
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: stable
           components: clippy
 
       - name: Add Rust Target
@@ -65,6 +71,9 @@ jobs:
       - name: Run Clippy
         working-directory: ./src-tauri
         run: cargo clippy-all
+
+      - name: Run Plugin Mihomo Clippy
+        run: cargo clippy --manifest-path crates/tauri-plugin-mihomo/Cargo.toml --all-targets -- -D warnings
 
       - name: Run Logging Check
         working-directory: ./src-tauri

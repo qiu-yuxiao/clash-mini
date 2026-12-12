@@ -199,6 +199,8 @@ pub(super) async fn trigger_backend_auto_select_with_options(
     result
 }
 
+// 并发测速、代次竞争与候选节点优选决策状态机，集中维持锁与 epoch 一致性
+#[allow(clippy::cognitive_complexity)]
 async fn trigger_backend_auto_select_inner(
     profile_uid: &str,
     node_names: Option<Vec<String>>,
@@ -310,38 +312,39 @@ async fn trigger_backend_auto_select_inner(
     } else {
         let mut reused_cache = false;
         let mut cached_delays: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
-        if is_frontend_subset && valid_nodes.len() > 1 {
-            if let Ok(proxies) = mihomo.get_proxies().await {
-                let threshold = Duration::from_secs(METRICS_REUSE_MAX_AGE_SECS);
-                let mut cached: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
-                let mut all_fresh = true;
-                for name in &valid_nodes {
-                    match proxies.proxies.get(name) {
-                        Some(p) if history_age(p).is_some_and(|age| age < threshold) => {
-                            if p.alive {
-                                if let Some(h) = p.history.last() {
-                                    cached.insert(name.clone(), h.delay as u32);
-                                }
-                            }
-                        }
-                        // 存在无数据/数据陈旧的节点 → 需全组拨测刷新
-                        _ => {
-                            all_fresh = false;
-                            break;
+        if is_frontend_subset
+            && valid_nodes.len() > 1
+            && let Ok(proxies) = mihomo.get_proxies().await
+        {
+            let threshold = Duration::from_secs(METRICS_REUSE_MAX_AGE_SECS);
+            let mut cached: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+            let mut all_fresh = true;
+            for name in &valid_nodes {
+                match proxies.proxies.get(name) {
+                    Some(p) if history_age(p).is_some_and(|age| age < threshold) => {
+                        if p.alive
+                            && let Some(h) = p.history.last()
+                        {
+                            cached.insert(name.clone(), h.delay as u32);
                         }
                     }
+                    // 存在无数据/数据陈旧的节点 → 需全组拨测刷新
+                    _ => {
+                        all_fresh = false;
+                        break;
+                    }
                 }
-                if all_fresh && cached.values().any(|&d| is_valid_probe_delay(d)) {
-                    logging!(
-                        info,
-                        Type::Lightweight,
-                        "[后台监测] 子集测速复用测量组新鲜缓存（{} 个节点，{} 个存活），跳过全组拨测",
-                        valid_nodes.len(),
-                        cached.len()
-                    );
-                    cached_delays = cached;
-                    reused_cache = true;
-                }
+            }
+            if all_fresh && cached.values().any(|&d| is_valid_probe_delay(d)) {
+                logging!(
+                    info,
+                    Type::Lightweight,
+                    "[后台监测] 子集测速复用测量组新鲜缓存（{} 个节点，{} 个存活），跳过全组拨测",
+                    valid_nodes.len(),
+                    cached.len()
+                );
+                cached_delays = cached;
+                reused_cache = true;
             }
         }
 

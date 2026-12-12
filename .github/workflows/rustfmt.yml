@@ -7,6 +7,9 @@ name: Check Formatting
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 env:
   HUSKY: 0
 
@@ -23,6 +26,7 @@ jobs:
           filters: |
             rust:
               - 'src-tauri/**'
+              - 'crates/**'
               - '**/*.rs'
 
       - name: Skip if no Rust changes
@@ -37,7 +41,7 @@ jobs:
 
       - name: run cargo fmt
         if: steps.check_rust.outputs.rust == 'true'
-        run: cargo fmt --manifest-path ./src-tauri/Cargo.toml --all -- --check
+        run: cargo fmt --all -- --check
 
   # taplo:
   #   name: taplo (.toml files)

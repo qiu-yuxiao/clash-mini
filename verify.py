@@ -341,14 +341,52 @@ def verify_changelog_sync():
     return success
 
 
+def verify_version_consistency():
+    print("\n--- Verifying 3-File Version Consistency ---")
+    try:
+        with open("package.json", "r", encoding="utf-8") as f:
+            pkg_version = json.load(f).get("version")
+        with open(os.path.join("src-tauri", "tauri.conf.json"), "r", encoding="utf-8") as f:
+            tauri_version = json.load(f).get("version")
+        with open(os.path.join("src-tauri", "Cargo.toml"), "r", encoding="utf-8") as f:
+            cargo_content = f.read()
+        m = re.search(r'^version\s*=\s*"([^"]+)"', cargo_content, re.MULTILINE)
+        cargo_version = m.group(1) if m else None
+    except Exception as exc:
+        print(f"[FAIL] Failed to read version files: {exc}")
+        return False
+
+    if pkg_version and pkg_version == tauri_version == cargo_version:
+        print(f"[PASS] Version consistent across package.json/tauri.conf.json/Cargo.toml: {pkg_version}")
+        return True
+
+    print(
+        f"[FAIL] Version mismatch! package.json={pkg_version}, "
+        f"tauri.conf.json={tauri_version}, Cargo.toml={cargo_version}"
+    )
+    return False
+
+
+def verify_no_proprietary_fonts():
+    print("\n--- Verifying Asset License Hygiene ---")
+    forbidden_font = os.path.join("src-tauri", "assets", "fonts", "SF-Pro.ttf")
+    if os.path.exists(forbidden_font):
+        print(f"[FAIL] Proprietary font still present in working tree: {forbidden_font}")
+        return False
+    print("[PASS] No proprietary SF-Pro.ttf font binary present")
+    return True
+
+
 if __name__ == "__main__":
     c_ok = verify_constants()
     s_ok = verify_service()
     a_ok = verify_admin_check()
     dep_ok = verify_cargo_lock()
     ch_ok = verify_changelog_sync()
+    ver_ok = verify_version_consistency()
+    font_ok = verify_no_proprietary_fonts()
 
-    if c_ok and s_ok and a_ok and dep_ok and ch_ok:
+    if c_ok and s_ok and a_ok and dep_ok and ch_ok and ver_ok and font_ok:
         print("\n=== ALL VERIFICATION CHECKS PASSED SUCCESSFULLY ===")
         sys.exit(0)
     else:

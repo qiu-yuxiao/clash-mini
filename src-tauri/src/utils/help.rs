@@ -72,10 +72,10 @@ pub fn save_yaml<T: Serialize>(path: &PathBuf, data: &T, prefix: Option<&str>) -
     let yaml_bytes = yaml_str.as_bytes();
 
     // 内容未变化时跳过写入，减少不必要的磁盘 IO
-    if let Ok(existing_bytes) = std::fs::read(path) {
-        if existing_bytes == yaml_bytes {
-            return Ok(());
-        }
+    if let Ok(existing_bytes) = std::fs::read(path)
+        && existing_bytes == yaml_bytes
+    {
+        return Ok(());
     }
 
     // 原子写入：先写临时文件，再 rename 到目标文件
@@ -117,10 +117,10 @@ pub fn save_json<T: Serialize>(path: &PathBuf, data: &T) -> Result<()> {
     let json_bytes = data_str.as_bytes();
 
     // 内容未变化时跳过写入，减少不必要的磁盘 IO
-    if let Ok(existing_bytes) = std::fs::read(path) {
-        if existing_bytes == json_bytes {
-            return Ok(());
-        }
+    if let Ok(existing_bytes) = std::fs::read(path)
+        && existing_bytes == json_bytes
+    {
+        return Ok(());
     }
 
     // 原子写入：先写临时文件，再 rename 到目标文件

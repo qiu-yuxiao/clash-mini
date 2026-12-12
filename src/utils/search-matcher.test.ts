@@ -10,8 +10,7 @@ import {
 // 错在这里会直接导致选点越界（如在「日本」筛选下切到香港节点），必须锁住。
 describe('compileStringMatcher 节点子集过滤', () => {
   it('空查询匹配全部节点', () => {
-    const { matcher, isValid } = compileStringMatcher('')
-    expect(isValid).toBe(true)
+    const { matcher } = compileStringMatcher('')
     expect(matcher('日本aw6')).toBe(true)
     expect(matcher('v5-香港00|1x|v')).toBe(true)
   })

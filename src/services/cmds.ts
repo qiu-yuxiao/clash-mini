@@ -17,7 +17,11 @@ import type {
 import type { IVergeConfig, ValidationOutcome } from '@/types/verge'
 import { isDebugLoggingEnabled } from '@/utils/debug'
 import { isDummyNode } from '@/utils/node'
-import { getProxies, getProxyProviders } from 'tauri-plugin-mihomo-api'
+import {
+  getProxies,
+  getProxyProviders,
+  type ProxyProvider,
+} from 'tauri-plugin-mihomo-api'
 
 /**
  * 前端日志转发：将诊断日志写入后端 latest.log 文件
@@ -365,34 +369,31 @@ export async function calcuProxies(): Promise<{
   }
 }
 
-export async function calcuProxyProviders() {
+export async function calcuProxyProviders(): Promise<
+  Record<string, ProxyProvider>
+> {
   const providers = await getProxyProviders()
-  return Object.fromEntries(
-    Object.entries(providers?.providers ?? {})
-      .sort()
-      .filter(
-        ([_, item]) =>
-          item?.vehicleType === 'HTTP' || item?.vehicleType === 'File',
-      )
-      .map(([name, item]) => {
-        const provider = (item ?? {}) as Record<string, unknown>
-        const proxyList = provider.proxies as
-          | Array<Record<string, unknown>>
-          | undefined
-        const proxies = proxyList
-          ? proxyList
-              .map((p) => ({ ...p, provider: name }) as IProxyItem)
-              .filter((p) => p.name && !isDummyNode(p.name))
-          : []
-        return [
-          name,
-          {
-            ...provider,
-            proxies,
-          },
-        ]
-      }),
-  )
+  const entries = Object.entries(providers?.providers ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .filter(
+      (entry): entry is [string, ProxyProvider] =>
+        Boolean(entry[1]) &&
+        (entry[1]?.vehicleType === 'HTTP' || entry[1]?.vehicleType === 'File'),
+    )
+    .map(([name, item]): [string, ProxyProvider] => {
+      const proxies = (item.proxies ?? [])
+        .map((p) => ({ ...p, provider: name, providerName: name }))
+        .filter((p) => p.name && !isDummyNode(p.name))
+      return [
+        name,
+        {
+          ...item,
+          name: item.name ?? name,
+          proxies,
+        },
+      ]
+    })
+  return Object.fromEntries(entries)
 }
 
 export async function getClashLogs() {

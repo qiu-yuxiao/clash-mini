@@ -409,35 +409,41 @@ export const BasicSettingsCard: React.FC<BasicSettingsCardProps> = ({
               </Box>
               {snifferOptions.map((opt) => {
                 const isSelected = snifferActiveIndex === opt.index
+                const handleSelectSniffer = async () => {
+                  if (!isTunModeEnabled) {
+                    showNotice.warning('settings.mini.tunSnifferNeedTunTooltip')
+                    return
+                  }
+                  if (normalizedSniffer === opt.value) return
+                  const waitId = showNotice.info('layout.notices.adjusting', 0)
+                  markLoadingNotice(waitId)
+                  beginLongOperation()
+                  try {
+                    const applied = await patchVerge(
+                      { enable_tun_sniffer: opt.value },
+                      { silentError: true },
+                    )
+                    if (!applied) return
+                    showNotice.success('settings.mini.tunSnifferUpdated')
+                  } catch (err) {
+                    showNotice.error(err)
+                  } finally {
+                    settleLoadingNotice(waitId)
+                    endLongOperation()
+                  }
+                }
                 return (
                   <Box
                     key={opt.key}
-                    onClick={async () => {
-                      if (!isTunModeEnabled) {
-                        showNotice.warning(
-                          'settings.mini.tunSnifferNeedTunTooltip',
-                        )
-                        return
-                      }
-                      if (normalizedSniffer === opt.value) return
-                      const waitId = showNotice.info(
-                        'layout.notices.adjusting',
-                        0,
-                      )
-                      markLoadingNotice(waitId)
-                      beginLongOperation()
-                      try {
-                        const applied = await patchVerge(
-                          { enable_tun_sniffer: opt.value },
-                          { silentError: true },
-                        )
-                        if (!applied) return
-                        showNotice.success('settings.mini.tunSnifferUpdated')
-                      } catch (err) {
-                        showNotice.error(err)
-                      } finally {
-                        settleLoadingNotice(waitId)
-                        endLongOperation()
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    aria-label={t(opt.key, { defaultValue: opt.defaultLabel })}
+                    onClick={handleSelectSniffer}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        void handleSelectSniffer()
                       }
                     }}
                     sx={{

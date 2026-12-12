@@ -2,6 +2,15 @@ name: Cargo Audit
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
+  pull_request:
+    paths:
+      - 'Cargo.lock'
+      - '**/Cargo.toml'
+
+permissions:
+  contents: read
 
 env:
   HUSKY: 0
@@ -21,11 +30,9 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Install Rust Stable
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Run Cargo Audit
         uses: rustsec/audit-check@v2
         with:
-          token: ${{ secrets.WORKFLOW_AUDIT_TOKEN }}
+          token: ${{ secrets.WORKFLOW_AUDIT_TOKEN || secrets.GITHUB_TOKEN }}

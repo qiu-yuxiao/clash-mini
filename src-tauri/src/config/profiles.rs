@@ -154,16 +154,15 @@ impl IProfiles {
     /// then should save the data to file
     #[allow(clippy::unused_async)]
     pub async fn append_item(&mut self, item: &mut PrfItem) -> Result<()> {
-        if item.itype.as_deref() == Some("remote") && item.url.is_some() {
-            if let Some(items) = &self.items {
-                if let Some(existing) = items
-                    .iter()
-                    .find(|e| e.itype.as_deref() == Some("remote") && e.url == item.url)
-                {
-                    item.uid = existing.uid.clone();
-                    item.file = existing.file.clone();
-                }
-            }
+        if item.itype.as_deref() == Some("remote")
+            && item.url.is_some()
+            && let Some(items) = &self.items
+            && let Some(existing) = items
+                .iter()
+                .find(|e| e.itype.as_deref() == Some("remote") && e.url == item.url)
+        {
+            item.uid = existing.uid.clone();
+            item.file = existing.file.clone();
         }
 
         let uid = &item.uid;
@@ -171,32 +170,32 @@ impl IProfiles {
             bail!("the uid should not be null");
         }
 
-        if let Some(items) = self.items.as_mut() {
-            if let Some(pos) = items.iter().position(|e| e.uid == *uid) {
-                items[pos].updated = item.updated;
-                items[pos].extra = item.extra;
-                if item.name.is_some() {
-                    items[pos].name = item.name.clone();
-                }
-                if item.desc.is_some() {
-                    items[pos].desc = item.desc.clone();
-                }
-                if item.home.is_some() {
-                    items[pos].home = item.home.clone();
-                }
-                items[pos].option = PrfOption::merge(items[pos].option.as_ref(), item.option.as_ref());
-
-                if let Some(file_data) = item.file_data.take() {
-                    let file = items[pos]
-                        .file
-                        .clone()
-                        .ok_or_else(|| anyhow::anyhow!("file field is required in existing item"))?;
-                    let path = dirs::app_profiles_dir()?.join(file.as_str());
-                    write_file_if_changed(&path, file_data.as_bytes())
-                        .with_context(|| format!("failed to write to file \"{file}\""))?;
-                }
-                return Ok(());
+        if let Some(items) = self.items.as_mut()
+            && let Some(pos) = items.iter().position(|e| e.uid == *uid)
+        {
+            items[pos].updated = item.updated;
+            items[pos].extra = item.extra;
+            if item.name.is_some() {
+                items[pos].name = item.name.clone();
             }
+            if item.desc.is_some() {
+                items[pos].desc = item.desc.clone();
+            }
+            if item.home.is_some() {
+                items[pos].home = item.home.clone();
+            }
+            items[pos].option = PrfOption::merge(items[pos].option.as_ref(), item.option.as_ref());
+
+            if let Some(file_data) = item.file_data.take() {
+                let file = items[pos]
+                    .file
+                    .clone()
+                    .ok_or_else(|| anyhow::anyhow!("file field is required in existing item"))?;
+                let path = dirs::app_profiles_dir()?.join(file.as_str());
+                write_file_if_changed(&path, file_data.as_bytes())
+                    .with_context(|| format!("failed to write to file \"{file}\""))?;
+            }
+            return Ok(());
         }
 
         // save the file data
@@ -271,7 +270,14 @@ impl IProfiles {
                 patch!(each, item, selected);
                 patch!(each, item, extra);
                 patch!(each, item, updated);
-                patch!(each, item, option);
+                // P1-9: 禁止通过 IPC 持久化 danger_accept_invalid_certs
+                let mut sanitized_option = item.option.clone();
+                if let Some(ref mut opt) = sanitized_option {
+                    opt.danger_accept_invalid_certs = None;
+                }
+                if sanitized_option.is_some() {
+                    each.option = sanitized_option;
+                }
 
                 self.items = Some(items);
                 return self.save_file();
@@ -635,14 +641,29 @@ pub async fn profiles_draft_update_item_safe(index: &String, item: &mut PrfItem)
 
 fn write_file_if_changed<P: AsRef<std::path::Path>>(path: P, content: &[u8]) -> std::io::Result<()> {
     let path = path.as_ref();
-    let mut write_needed = true;
-    if let Ok(existing) = std::fs::read(path) {
-        if existing == content {
-            write_needed = false;
-        }
-    }
+    let write_needed = !matches!(std::fs::read(path), Ok(ref existing) if existing == content);
     if write_needed {
         std::fs::write(path, content)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_prf_option_never_persists_danger_accept_invalid_certs() {
+        let merged = PrfOption::merge(
+            Some(&PrfOption {
+                danger_accept_invalid_certs: Some(true),
+                ..Default::default()
+            }),
+            Some(&PrfOption {
+                danger_accept_invalid_certs: Some(true),
+                ..Default::default()
+            }),
+        );
+        assert_eq!(merged.and_then(|o| o.danger_accept_invalid_certs), None);
+    }
 }

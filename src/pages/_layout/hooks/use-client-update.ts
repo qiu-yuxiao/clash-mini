@@ -3,7 +3,7 @@ import {
   type DownloadEvent,
   type Update,
 } from '@tauri-apps/plugin-updater'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useClashInfo } from '@/hooks/use-clash'
@@ -15,7 +15,13 @@ import {
   checkClientUpdateWithFallback,
   downloadAndInstallClientUpdateWithRetry,
   resolveLocalMixedProxyUrl,
+  shouldPromptAutoUpdate,
+  shouldRunAutoUpdateCheck,
 } from '@/utils/client-update'
+
+const LAST_AUTO_CHECK_MS_KEY = 'clash-mini-last-auto-update-check-ms'
+const DISMISSED_CLIENT_VERSION_KEY = 'clash-mini-dismissed-client-version'
+const STARTUP_AUTO_CHECK_DELAY_MS = 15_000
 
 interface UseClientUpdateParams {
   appVersion: string
@@ -37,6 +43,91 @@ export function useClientUpdate({
   const [clientProgress, setClientProgress] = useState(0)
   const [clientProgressMessage, setClientProgressMessage] = useState('')
   const [clientCheckLoading, setClientCheckLoading] = useState(false)
+  const hasScheduledAutoCheckRef = useRef(false)
+  const clientOpenRef = useRef(clientUpdateOpen)
+  clientOpenRef.current = clientUpdateOpen
+  const mixedPortRef = useRef({
+    vergePort: verge?.verge_mixed_port,
+    clashPort: clashInfo?.mixed_port,
+  })
+  mixedPortRef.current = {
+    vergePort: verge?.verge_mixed_port,
+    clashPort: clashInfo?.mixed_port,
+  }
+
+  useEffect(() => {
+    if (!appVersion || verge === undefined) return
+    if (hasScheduledAutoCheckRef.current) return
+    if (verge.auto_check_update === false) return
+
+    const lastCheckedRaw = localStorage.getItem(LAST_AUTO_CHECK_MS_KEY)
+    const parsedLast = lastCheckedRaw ? Number(lastCheckedRaw) : null
+    const lastCheckedAtMs =
+      parsedLast !== null && Number.isFinite(parsedLast) ? parsedLast : null
+    if (
+      !shouldRunAutoUpdateCheck(
+        verge.auto_check_update,
+        lastCheckedAtMs,
+        Date.now(),
+      )
+    ) {
+      return
+    }
+
+    const timerId = window.setTimeout(() => {
+      hasScheduledAutoCheckRef.current = true
+      localStorage.setItem(LAST_AUTO_CHECK_MS_KEY, String(Date.now()))
+      void (async () => {
+        try {
+          const localProxyUrl = resolveLocalMixedProxyUrl(
+            mixedPortRef.current.vergePort,
+            mixedPortRef.current.clashPort,
+          )
+          const update = await checkClientUpdateWithFallback({
+            localProxyUrl,
+            checkFn: (options) => check(options),
+            logError: (msg) => frontendLog('error', msg),
+          })
+          if (!update) return
+          const dismissedVersion = localStorage.getItem(
+            DISMISSED_CLIENT_VERSION_KEY,
+          )
+          if (
+            !shouldPromptAutoUpdate(
+              update.version,
+              appVersion,
+              dismissedVersion,
+            )
+          ) {
+            return
+          }
+          if (!clientOpenRef.current) {
+            setClientUpdateObj(update)
+            setClientStatus('idle')
+            setClientProgress(0)
+            setClientProgressMessage('')
+            setClientUpdateOpen(true)
+          }
+        } catch (err) {
+          console.warn('[ClientUpdate] silent startup check failed:', err)
+        }
+      })()
+    }, STARTUP_AUTO_CHECK_DELAY_MS)
+
+    return () => {
+      window.clearTimeout(timerId)
+    }
+  }, [appVersion, verge])
+
+  const handleCloseClientUpdate = useCallback(() => {
+    if (clientUpdateObj?.version && clientStatus === 'idle') {
+      localStorage.setItem(
+        DISMISSED_CLIENT_VERSION_KEY,
+        clientUpdateObj.version,
+      )
+    }
+    setClientUpdateOpen(false)
+  }, [clientStatus, clientUpdateObj])
 
   const handleClientCheck = async () => {
     setClientCheckLoading(true)
@@ -77,6 +168,7 @@ export function useClientUpdate({
       return
     }
     if (!clientUpdateObj) return
+    localStorage.removeItem(DISMISSED_CLIENT_VERSION_KEY)
     setClientStatus('downloading')
     setClientProgress(0)
     setClientProgressMessage(
@@ -163,5 +255,6 @@ export function useClientUpdate({
     clientCheckLoading,
     handleClientCheck,
     handleClientUpgrade,
+    handleCloseClientUpdate,
   }
 }

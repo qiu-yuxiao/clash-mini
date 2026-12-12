@@ -999,3 +999,23 @@ fn test_double_check_hardening_cases() {
     assert_eq!(proxies[1].get("dialer-proxy").unwrap().as_str().unwrap(), "relay");
     assert_eq!(proxies[2].get("name").unwrap().as_str().unwrap(), "wg-endpoint");
 }
+
+#[test]
+fn test_yaml_alias_budget_rejects_excessive_aliases_and_allows_quoted_stars() {
+    // 1. 超过 2000 次别名引用必须被快速拦截
+    let mut bomb = String::from("a: &a [1]\nb:\n");
+    for _ in 0..2005 {
+        bomb.push_str("  - *a\n");
+    }
+    let err = parse_subscription_payload(&bomb).unwrap_err();
+    assert!(err.to_string().contains("别名展开引用"));
+
+    // 2. 引号内的节点名（如 "香港 *2"）不计入别名
+    let mut safe_yaml = String::from("proxies:\n");
+    for i in 0..2100 {
+        safe_yaml.push_str(&format!(
+            "  - {{ name: \"香港 *2 #{i}\", type: ss, server: 1.1.1.1, port: 443, cipher: aes-128-gcm, password: p }}\n"
+        ));
+    }
+    assert!(parse_subscription_payload(&safe_yaml).is_ok());
+}

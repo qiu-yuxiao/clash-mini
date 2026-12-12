@@ -67,10 +67,9 @@ impl IClashTemp {
                 // 确保 secret 字段存在且不为空，且替换掉默认的容易泄漏的密钥
                 if let Some(val) = map.get_mut("secret")
                     && let Value::String(s) = val
+                    && (s.is_empty() || s == "set-your-secret")
                 {
-                    if s.is_empty() || s == "set-your-secret" {
-                        *s = "adapted-by-qiu-yuxiao".into();
-                    }
+                    *s = "adapted-by-qiu-yuxiao".into();
                 }
 
                 let secret = map

@@ -125,6 +125,8 @@ interface SettingsDrawerProps {
   appVersion: string
   coreVersion: string | undefined
   primaryBtn3DStyle: SxProps<Theme>
+  autoCheckUpdate: boolean
+  onToggleAutoCheckUpdate: (enabled: boolean) => void
 
   currentLanguage: string
   switchLanguage: (lang: string) => void
@@ -186,6 +188,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   appVersion,
   coreVersion,
   primaryBtn3DStyle,
+  autoCheckUpdate,
+  onToggleAutoCheckUpdate,
 
   currentLanguage,
   switchLanguage,
@@ -323,6 +327,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         coreVersion={coreVersion}
         controlSkin={controlSkin}
         primaryBtn3DStyle={primaryBtn3DStyle}
+        autoCheckUpdate={autoCheckUpdate}
+        onToggleAutoCheckUpdate={onToggleAutoCheckUpdate}
       />
 
       {/* Language Selector */}

@@ -596,6 +596,6 @@
     "settingDisabled": "已關閉",
     "tunSnifferUpdated": "TUN 網域嗅探設定已更新",
     "autoLaunchVerifyFailed": "開機自啟狀態校驗未生效，可能被安全軟體攔截",
-    "invalidPort": "請輸入有效的連接埠號（1–65535）"
+    "invalidPort": "請輸入有效的連接埠號（1000–65535）"
   }
 }

@@ -5,7 +5,7 @@ use anyhow::Result;
 use tauri::async_runtime::JoinHandle;
 
 use crate::{
-    config::Config,
+    config::{Config, IVerge},
     core::{
         CoreManager, Timer,
         handle::Handle,
@@ -150,7 +150,8 @@ pub fn resolve_setup_async() {
 
             // 防护：只有 Core 成功启动后才设置系统代理
             // start_core 失败时 running_mode 会被回滚为 NotRunning（lifecycle.rs:49-52）
-            // 若此时仍调用 init_system_proxy，会将 OS 代理指向不存在的端口→断网
+            // 若此时仍调用 init_system_proxy，会将 OS 代理指向不存在的端口→断网；
+            // 若上次异常退出遗留了指向本程序自身失效端口的系统代理/PAC，主动清理以恢复用户直连网络（P1-17）
             if !matches!(
                 *CoreManager::global().get_running_mode(),
                 crate::core::manager::RunningMode::NotRunning
@@ -159,6 +160,7 @@ pub fn resolve_setup_async() {
                 init_system_proxy_guard().await;
             } else {
                 logging!(warn, Type::Setup, "Core 启动失败，跳过系统代理设置以保护用户网络连接");
+                cleanup_stale_own_sysproxy_on_startup_failure().await;
             }
         });
 
@@ -255,6 +257,70 @@ pub(super) async fn init_system_proxy_guard() {
     sysopt::Sysopt::global().refresh_guard().await;
 }
 
+fn is_loopback_proxy_host(host: &str) -> bool {
+    let trimmed = host.trim().trim_start_matches('[').trim_end_matches(']');
+    trimmed.eq_ignore_ascii_case("127.0.0.1") || trimmed.eq_ignore_ascii_case("localhost") || trimmed == "::1"
+}
+
+fn is_stale_own_pac_url(url: &str, expected_pac_port: u16) -> bool {
+    let trimmed = url.trim();
+    ["127.0.0.1", "localhost", "[::1]"].iter().any(|host| {
+        let prefix = format!("http://{host}:{expected_pac_port}/commands/pac");
+        trimmed
+            .get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(&prefix))
+            && matches!(trimmed.as_bytes().get(prefix.len()), None | Some(b'?') | Some(b'#'))
+    })
+}
+
+fn is_stale_own_sysproxy(
+    sys: &sysproxy::Sysproxy,
+    auto: &sysproxy::Autoproxy,
+    expected_mixed_port: u16,
+    expected_pac_port: u16,
+) -> bool {
+    let own_sys = sys.enable && sys.port == expected_mixed_port && is_loopback_proxy_host(&sys.host);
+    let own_pac = auto.enable && is_stale_own_pac_url(&auto.url, expected_pac_port);
+    own_sys || own_pac
+}
+
+async fn cleanup_stale_own_sysproxy_on_startup_failure() {
+    let expected_mixed_port = match Config::verge().await.latest_arc().verge_mixed_port {
+        Some(port) => port,
+        None => Config::clash().await.latest_arc().get_mixed_port(),
+    };
+    let expected_pac_port = IVerge::get_singleton_port();
+
+    let probe = tokio::task::spawn_blocking(|| {
+        let sys = sysproxy::Sysproxy::get_system_proxy();
+        let auto = sysproxy::Autoproxy::get_auto_proxy();
+        (sys, auto)
+    })
+    .await;
+
+    let (sys_res, auto_res) = match probe {
+        Ok(res) => res,
+        Err(err) => {
+            logging!(warn, Type::Setup, "读取系统代理状态任务失败，跳过启动清理: {err}");
+            return;
+        }
+    };
+
+    let sys = sys_res.unwrap_or_default();
+    let auto = auto_res.unwrap_or_default();
+    if is_stale_own_sysproxy(&sys, &auto, expected_mixed_port, expected_pac_port) {
+        logging!(
+            warn,
+            Type::Setup,
+            "检测到指向本程序失效端口的残留系统代理（{}:{} / pac_enable={}），执行安全清理以恢复网络连接",
+            sys.host,
+            sys.port,
+            auto.enable
+        );
+        logging_error!(Type::Setup, sysopt::Sysopt::global().reset_sysproxy().await);
+    }
+}
+
 pub(super) async fn refresh_tray_menu() {
     logging_error!(Type::Setup, Tray::global().update_part().await);
 }
@@ -295,5 +361,53 @@ mod tests {
         tokio::time::timeout(Duration::from_millis(100), wait_for_resolve_done())
             .await
             .expect("wait_for_resolve_done should return immediately after resolve_done");
+    }
+
+    #[test]
+    fn stale_own_sysproxy_matches_own_dead_ports_only() {
+        let own_mixed = sysproxy::Sysproxy {
+            enable: true,
+            host: "127.0.0.1".into(),
+            port: 10801,
+            bypass: String::new(),
+        };
+        let disabled_auto = sysproxy::Autoproxy::default();
+        assert!(is_stale_own_sysproxy(&own_mixed, &disabled_auto, 10801, 33335));
+
+        let own_pac = sysproxy::Autoproxy {
+            enable: true,
+            url: "http://127.0.0.1:33335/commands/pac".into(),
+        };
+        assert!(is_stale_own_sysproxy(
+            &sysproxy::Sysproxy::default(),
+            &own_pac,
+            10801,
+            33335
+        ));
+
+        // 其它端口或非环回公司代理绝对不能误清
+        let other_port = sysproxy::Sysproxy {
+            enable: true,
+            host: "127.0.0.1".into(),
+            port: 7890,
+            bypass: String::new(),
+        };
+        assert!(!is_stale_own_sysproxy(&other_port, &disabled_auto, 10801, 33335));
+
+        let remote_corp = sysproxy::Sysproxy {
+            enable: true,
+            host: "proxy.corp.internal".into(),
+            port: 10801,
+            bypass: String::new(),
+        };
+        assert!(!is_stale_own_sysproxy(&remote_corp, &disabled_auto, 10801, 33335));
+
+        let disabled_all = sysproxy::Sysproxy {
+            enable: false,
+            host: "127.0.0.1".into(),
+            port: 10801,
+            bypass: String::new(),
+        };
+        assert!(!is_stale_own_sysproxy(&disabled_all, &disabled_auto, 10801, 33335));
     }
 }

@@ -384,6 +384,8 @@ impl CoreManager {
     }
 
     /// 统一保障内核启动 / 重启 / 重载后的 PROXY 组选点合规性，并在收尾清理滞留于已排除节点的代理连接（BUG-405 / BUG-407 / BUG-414）。
+    // 多阶段异步协调状态机与退出/覆盖代次检查集中在同一协程流内，拆分反而分散并发竞态约束
+    #[allow(clippy::cognitive_complexity)]
     async fn ensure_proxy_group_selection_for_epoch(
         &self,
         preferred: Option<&str>,
@@ -562,6 +564,7 @@ impl CoreManager {
         if self.lifecycle_lock.try_lock().is_err() {
             return;
         }
+        // 预检前避免冷启动期不必要的 2 秒 IPC 等待（无 sidecar 且管道/本地 socket 尚未就绪时直接跳过）
         if self.state.load().child_sidecar.load().is_some()
             || !crate::core::service::is_service_ipc_path_exists()
             || Handle::mihomo().await.is_local_socket_missing()

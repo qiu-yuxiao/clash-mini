@@ -204,14 +204,30 @@ impl CoreUpdater {
         }
     }
 
-    /// 统一解析托管热升级目录 `cores/mini-mihomo.exe`（供 Sidecar / Service / Validate 三处消费方共用）：
+    fn is_symlink_or_reparse_point(meta: &fs::Metadata) -> bool {
+        if meta.file_type().is_symlink() {
+            return true;
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt as _;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+            if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 统一解析托管热升级目录 `cores/mini-mihomo.exe`（供 Sidecar / Validate 使用，Service 模式禁用）：
     /// - 文件不存在：静默返回 `None`（使用内置内核）；
+    /// - 符号链接或重解析点：拒绝加载并返回 `None`；
     /// - 校验通过（`Valid`）：返回可用的自定义内核路径；
     /// - 瞬时 I/O 不可读（`IoUnavailable`，如杀软扫描锁定）：记录告警、**保留原文件不删除**，本次临时回退内置内核；
     /// - 确系截断或 PE 结构损坏（`Corrupted`）：记录告警、清理损坏产物（若删除失败同样记录告警），回退内置内核。
     pub fn resolve_usable_custom_core(cores_dir: &std::path::Path) -> Option<std::path::PathBuf> {
         let custom_core_path = cores_dir.join("mini-mihomo.exe");
-        match fs::symlink_metadata(&custom_core_path) {
+        let meta = match fs::symlink_metadata(&custom_core_path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
             Err(e) => {
                 logging!(
@@ -222,7 +238,17 @@ impl CoreUpdater {
                 );
                 return None;
             }
-            Ok(_) => {}
+            Ok(m) => m,
+        };
+
+        if Self::is_symlink_or_reparse_point(&meta) {
+            logging!(
+                warn,
+                Type::Core,
+                "拒绝加载符号链接/重解析点形式的托管内核，回退内置内核: {}",
+                custom_core_path.display()
+            );
+            return None;
         }
 
         match Self::inspect_mihomo_pe_binary(&custom_core_path) {

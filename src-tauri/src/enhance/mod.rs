@@ -15,7 +15,7 @@ use self::agreements::{enforce_mini_agreements, merge_profiles_proxies_and_provi
 use self::dns::{apply_mandatory_dns_settings, sanitize_dns_upstreams};
 use self::{
     chain::{AsyncChainItemFrom as _, ChainItem, ChainType},
-    field::{use_keys, use_lowercase, use_sort},
+    field::{sanitize_untrusted_subscription, strip_dangerous_runtime_keys, use_keys, use_lowercase, use_sort},
     merge::use_merge,
     seq::{SeqMap, use_seq},
     tun::use_tun_with_sniffer,
@@ -364,7 +364,7 @@ pub async fn enhance() -> Result<(Mapping, HashSet<String>)> {
 
     // collect profile items
     let profile = collect_profile_items().await?;
-    let mut config = profile.config;
+    let mut config = sanitize_untrusted_subscription(&profile.config);
 
     // Always merge proxies from all remote and local subscription files
     let profiles = Config::profiles().await;
@@ -404,6 +404,7 @@ pub async fn enhance() -> Result<(Mapping, HashSet<String>)> {
     // dns settings
     config = apply_mandatory_dns_settings(config);
     config = sanitize_dns_upstreams(config);
+    strip_dangerous_runtime_keys(&mut config);
 
     let mut exists_keys_set = HashSet::new();
     exists_keys_set.extend(exists_keys);

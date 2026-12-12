@@ -596,6 +596,6 @@
     "settingDisabled": "無効にしました",
     "tunSnifferUpdated": "TUN ドメインスニファー設定を更新しました",
     "autoLaunchVerifyFailed": "自動起動の状態確認に失敗しました。セキュリティソフトにブロックされた可能性があります",
-    "invalidPort": "有効なポート番号（1〜65535）を入力してください"
+    "invalidPort": "有効なポート番号（1000〜65535）を入力してください"
   }
 }

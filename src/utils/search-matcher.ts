@@ -5,7 +5,6 @@ export type ParsedFilterClauses = {
 
 export type CompileStringMatcherResult = {
   matcher: (content: string) => boolean
-  isValid: boolean
 }
 
 function stripExclusionPrefix(token: string): string {
@@ -93,7 +92,7 @@ export const compileStringMatcher = (
 ): CompileStringMatcherResult => {
   const { requiredGroups, excludedTerms } = parseFilterClauses(query)
   if (requiredGroups.length === 0 && excludedTerms.length === 0) {
-    return { matcher: () => true, isValid: true }
+    return { matcher: () => true }
   }
 
   return {
@@ -111,6 +110,5 @@ export const compileStringMatcher = (
       }
       return true
     },
-    isValid: true,
   }
 }

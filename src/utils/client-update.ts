@@ -10,6 +10,57 @@ const CHECK_DIRECT_TIMEOUT_MS = 20_000
 const CHECK_RETRY_DELAY_MS = 1_000
 const DOWNLOAD_ATTEMPT_TIMEOUT_MS = 180_000
 const DOWNLOAD_RETRY_DELAYS_MS = [1_500, 2_500] as const
+export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+
+const normalizeSemver = (version: string): number[] | null => {
+  const cleaned = version.trim().replace(/^v/i, '').split(/[-+]/)[0]
+  if (!cleaned) return null
+  const parts = cleaned.split('.').map((part) => Number(part))
+  if (parts.some((n) => !Number.isInteger(n) || n < 0)) return null
+  return parts
+}
+
+export function isNewerVersion(
+  remoteVersion: string,
+  currentVersion: string,
+): boolean {
+  const remote = normalizeSemver(remoteVersion)
+  const current = normalizeSemver(currentVersion)
+  if (!remote || !current) return false
+  const maxLen = Math.max(remote.length, current.length)
+  for (let i = 0; i < maxLen; i += 1) {
+    const r = remote[i] ?? 0
+    const c = current[i] ?? 0
+    if (r > c) return true
+    if (r < c) return false
+  }
+  return false
+}
+
+export function shouldRunAutoUpdateCheck(
+  autoCheckUpdate: boolean | undefined,
+  lastCheckedAtMs: number | null,
+  nowMs: number,
+  intervalMs = AUTO_UPDATE_CHECK_INTERVAL_MS,
+): boolean {
+  if (autoCheckUpdate === false) return false
+  if (lastCheckedAtMs === null || !Number.isFinite(lastCheckedAtMs)) {
+    return true
+  }
+  return nowMs - lastCheckedAtMs >= intervalMs
+}
+
+export function shouldPromptAutoUpdate(
+  remoteVersion: string,
+  currentVersion: string,
+  dismissedVersion: string | null,
+): boolean {
+  if (!isNewerVersion(remoteVersion, currentVersion)) return false
+  if (dismissedVersion && dismissedVersion.trim() === remoteVersion.trim()) {
+    return false
+  }
+  return true
+}
 
 export interface ClientUpdateHandle {
   version: string

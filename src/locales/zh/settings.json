@@ -596,6 +596,6 @@
     "settingDisabled": "已关闭",
     "tunSnifferUpdated": "TUN 域名嗅探设置已更新",
     "autoLaunchVerifyFailed": "开机自启状态校验未生效，可能被安全软件拦截",
-    "invalidPort": "请输入有效的端口号（1–65535）"
+    "invalidPort": "请输入有效的端口号（1000–65535）"
   }
 }

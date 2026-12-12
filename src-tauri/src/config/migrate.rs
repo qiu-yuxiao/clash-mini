@@ -34,7 +34,7 @@ use crate::config::{IProfiles, IVerge};
 pub const IMPLICIT_LEGACY_VERSION: u32 = 1;
 
 /// `verge.yaml` 当前配置版本。
-pub const CURRENT_VERGE_CONFIG_VERSION: u32 = 3;
+pub const CURRENT_VERGE_CONFIG_VERSION: u32 = 4;
 
 /// `profiles.yaml` 当前配置版本。
 pub const CURRENT_PROFILES_CONFIG_VERSION: u32 = 1;
@@ -99,6 +99,7 @@ pub fn migrate_verge(cfg: &mut IVerge, from_version: u32) -> u32 {
         match version {
             1 => migrate_verge_v1_to_v2(cfg),
             2 => migrate_verge_v2_to_v3(cfg),
+            3 => migrate_verge_v3_to_v4(cfg),
             other => {
                 logging!(
                     warn,
@@ -143,6 +144,21 @@ fn migrate_verge_v2_to_v3(cfg: &mut IVerge) {
             info,
             Type::Config,
             "配置迁移 v2→v3：日志保留个数 {OLD_DEFAULT_COUNT} → {NEW_DEFAULT_COUNT}（约 4.5 小时 → 约 26 小时）"
+        );
+    }
+}
+
+/// v3 → v4：默认开启客户端自动检查更新（P0-3）。
+///
+/// 历史默认值为 `auto_check_update: Some(false)` 或 `None`，导致老用户无法收到安全更新提示。
+/// 迁移到 v4 时统一切换为 `Some(true)`；升级到 v4 后若用户通过菜单手动关闭，后续启动不再强制改回。
+fn migrate_verge_v3_to_v4(cfg: &mut IVerge) {
+    if cfg.auto_check_update != Some(true) {
+        cfg.auto_check_update = Some(true);
+        logging!(
+            info,
+            Type::Config,
+            "配置迁移 v3→v4：默认开启客户端自动检查更新（可在帮助菜单中关闭）"
         );
     }
 }
@@ -207,16 +223,16 @@ pub fn migrate_clash(map: &mut serde_yaml_ng::Mapping, from_version: u32) -> u32
 
 /// v1 → v2：归一化 tun.stack（旧默认 "system" 改为跨平台更稳定的 "gvisor"）。
 fn migrate_clash_v1_to_v2(map: &mut serde_yaml_ng::Mapping) {
-    if let Some(tun) = map.get_mut("tun").and_then(|v| v.as_mapping_mut()) {
-        if tun.get("stack").and_then(|v| v.as_str()) == Some("system") {
-            tun.insert("stack".into(), crate::constants::tun::DEFAULT_STACK.into());
-            logging!(
-                info,
-                Type::Config,
-                "配置迁移 v1→v2：clash.yaml tun.stack \"system\" 归一化为 \"{}\"",
-                crate::constants::tun::DEFAULT_STACK
-            );
-        }
+    if let Some(tun) = map.get_mut("tun").and_then(|v| v.as_mapping_mut())
+        && tun.get("stack").and_then(|v| v.as_str()) == Some("system")
+    {
+        tun.insert("stack".into(), crate::constants::tun::DEFAULT_STACK.into());
+        logging!(
+            info,
+            Type::Config,
+            "配置迁移 v1→v2：clash.yaml tun.stack \"system\" 归一化为 \"{}\"",
+            crate::constants::tun::DEFAULT_STACK
+        );
     }
 }
 
@@ -299,6 +315,39 @@ mod tests {
         };
         migrate_verge(&mut cfg, 2);
         assert_eq!(cfg.app_log_max_count, Some(12));
+    }
+
+    #[test]
+    fn v3_to_v4_enables_auto_check_update_from_legacy_false() {
+        let mut cfg = IVerge {
+            auto_check_update: Some(false),
+            ..Default::default()
+        };
+        let v = migrate_verge(&mut cfg, 3);
+        assert_eq!(v, CURRENT_VERGE_CONFIG_VERSION);
+        assert_eq!(cfg.auto_check_update, Some(true));
+    }
+
+    #[test]
+    fn v3_to_v4_enables_auto_check_update_from_none() {
+        let mut cfg = IVerge {
+            auto_check_update: None,
+            ..Default::default()
+        };
+        let v = migrate_verge(&mut cfg, 3);
+        assert_eq!(v, CURRENT_VERGE_CONFIG_VERSION);
+        assert_eq!(cfg.auto_check_update, Some(true));
+    }
+
+    #[test]
+    fn v4_respects_user_disabled_auto_check_update() {
+        let mut cfg = IVerge {
+            auto_check_update: Some(false),
+            ..Default::default()
+        };
+        let v = migrate_verge(&mut cfg, CURRENT_VERGE_CONFIG_VERSION);
+        assert_eq!(v, CURRENT_VERGE_CONFIG_VERSION);
+        assert_eq!(cfg.auto_check_update, Some(false));
     }
 
     #[test]

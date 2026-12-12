@@ -458,6 +458,7 @@ flowchart LR
 ### 8.6 配置文件版本号与迁移框架
 
 - `verge.yaml`、`profiles.yaml`、`clash.yaml` 顶层维护 `config_version: u32`（缺失视为 `v1`），纯函数逐级前向迁移，遇到更高未知版本只告警不降级写回；发生真实迁移前必须备份 `<文件名>.bak.v<from>`，备份失败中止迁移。
+- `CURRENT_VERGE_CONFIG_VERSION = 4`：`v3→v4` 将存量用户的 `auto_check_update` 默认切换为 `Some(true)`（新装默认值同步为 `true`，客户端启动延迟 15 秒执行一次 24h 节流静默检查并记住用户忽略版本，可在「设置 → ? 帮助菜单」开关）；升级到 v4 后若用户手动关闭，后续启动不再强制改回。
 - `CURRENT_CLASH_CONFIG_VERSION = 2`：在 `template()` 合并之前调用 `migrate::detect_config_version(&map)`，自动将 `tun.stack: "system"` 归一化为 `"gvisor"`；`enhance::merge_default_config` 必须从运行时 YAML 中剥离 `config_version`。
 
 ### 8.7 可诊断性：日志保留与诊断包
@@ -478,6 +479,13 @@ flowchart LR
 ### 8.10 安装程序全周期全局置顶铁律
 
 在 `installer.nsi` 中于 GUI 初始化（`myGuiInit` / `un.myGuiInit`）、预检（`Section EarlyChecks`）、安装（`Section Install`）及卸载（`Section Uninstall`）全阶段持续执行 `BringToFront` 与 `System::Call "user32::SetWindowPos(i $HWNDPARENT, i -1, i 0, i 0, i 0, i 0, i 3)"`（`HWND_TOPMOST`），确保安全提示或前台窗口绝不遮挡安装/卸载交互界面；进程清理宏 `CheckAllVergeProcesses` 优先调用 `SimpleSC::StopService` 优雅停服（卸载段优先执行 `RemoveVergeService`），避免强杀触发 SCM Event ID `7031`；同时安装与卸载段借提权上下文静默清理历史 `schtasks` 自启计划任务（`Clash Mini` 与 `Clash Mini (Admin)`）。
+
+### 8.11 安全边界、防劫持与供应链完整性铁律
+
+- **单实例控制面与深链导入确认**：[server.rs](src-tauri/src/utils/server.rs) `/commands/scheme` 与 `/commands/visible` 仅接受 `POST` 且强制校验 `Host: 127.0.0.1:<port>`、`X-Clash-Mini-IPC: 1`，并禁止携带 `Origin`/`Referer`/`Sec-Fetch-Site`/`Sec-Fetch-Mode` 跨站请求头；`/commands/pac` 仅接受本机 `Host`。[scheme.rs](src-tauri/src/utils/resolve/scheme.rs) 导入远端订阅前必须弹出置顶 Win32 原生确认框展示来源主机名、脱敏 URL 与生效说明（覆盖/追加）。
+- **订阅与运行期配置沙箱**：[enhance/field.rs](src-tauri/src/enhance/field.rs) 与 [agreements.rs](src-tauri/src/enhance/agreements.rs) 对外部订阅强制执行顶层键白名单，拦截 `type: file` provider 并将其 `path` 锁定在 `./proxy_providers/` 与 `./ruleset/` 子目录内；`enhance()` 末尾剥离 `authentication`/`skip-auth-prefixes`/`profile.store-selected` 等高危键并无条件将 `mode: script` 降回 `rule`；[verge.rs](src-tauri/src/config/verge.rs) 禁止通过 `patch_config` 写入 `startup_script`；[prfitem](src-tauri/src/config/prfitem/mod.rs)/[profiles.rs](src-tauri/src/config/profiles.rs) 永久禁止持久化 `danger_accept_invalid_certs`；YAML 解析强制别名展开预算上限（`MAX_YAML_ALIAS_REFS = 2000`）。
+- **服务提权边界、内核升级与文件暴露收敛**：[service.rs](src-tauri/src/core/service.rs) 仅允许 `LocalSystem` 服务执行应用安装目录下与 `current_exe()` 同级的只读核心二进制，[pe_verify.rs](src-tauri/src/core/core_updater/pe_verify.rs) 拒绝自定义内核路径上的重解析点/符号链接；[core_updater](src-tauri/src/core/core_updater/mod.rs) 升级命令仅接受可选 `expected_tag`，使用 30 分钟已核验 Release 缓存与标签一致/防降级校验，绝不信任 IPC 传入下载 URL 或摘要；[tauri.conf.json](src-tauri/tauri.conf.json) 关闭 `assetProtocol`（同步移除 `protocol-asset` feature）并收窄 `csp`；[cmd/app.rs](src-tauri/src/cmd/app.rs) `show_in_folder` 经 canonicalize 限制仅允许打开 `app_home_dir()`/`app_logs_dir()`/`app_resources_dir()` 内部路径；[resolve/mod.rs](src-tauri/src/utils/resolve/mod.rs) 启动失败时若检测到 OS 系统代理/PAC 仍指向本程序失效混合/PAC 端口，自动清理恢复用户网络。
+- **前端写路径与供应链发布规范**：[cmd/profile.rs](src-tauri/src/cmd/profile.rs) `read_profile_file` 区分 `PROFILE_FILE_NOT_FOUND` 与其它异常，[quick-routing.ts](src/utils/quick-routing.ts) 仅在文件确实缺失时初始化空对象并移除 `enhanceProfiles()` 误兜底；`use-verge`/`use-clash`/`use-profiles` 全部改用模块级异步串行队列（`createSerialQueue`），端口范围统一 `[1000, 65535]` 并先写内核后写 verge。[prebuild.mjs](scripts/prebuild.mjs) 锁定 `mihomo v1.19.33`/`clash-verge-service-ipc v2.3.3`/`enableLoopback.exe` 官方 Release SHA-256 摘要；[bump_version.py](scripts/bump_version.py)/[verify.py](verify.py)/[release.ps1](scripts/release.ps1) 以 `package.json`/`tauri.conf.json`/`Cargo.toml` 3 文件作为发布前版本真源（严禁 `--no-verify` 或关闭 `http.sslVerify`）；工作区禁止保留 `SF-Pro.ttf`。
 
 ---
 

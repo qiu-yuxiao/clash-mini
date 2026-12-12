@@ -11,11 +11,16 @@ use crate::{
 };
 use anyhow::{Context as _, Result, bail};
 use clash_verge_logging::{Type, logging};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::io;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter as _};
+
+const RELEASE_CACHE_TTL: Duration = Duration::from_secs(30 * 60);
+static LAST_VERIFIED_RELEASE: Mutex<Option<(Instant, GithubRelease)>> = parking_lot::const_mutex(None);
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct GithubRelease {
@@ -60,29 +65,73 @@ fn emit_core_upgrade_progress(app_handle: &AppHandle, payload: CoreUpgradeProgre
 pub struct CoreUpdater;
 
 impl CoreUpdater {
+    pub fn emit_upgrade_error(app_handle: &AppHandle, message: &str) {
+        emit_core_upgrade_progress(
+            app_handle,
+            CoreUpgradeProgress {
+                status: "error".to_string(),
+                progress: 0,
+                message: message.to_string(),
+            },
+        );
+    }
+
+    pub(super) fn verify_release_tag_matches(release: &GithubRelease, expected_tag: Option<&str>) -> Result<()> {
+        if let Some(tag) = expected_tag.map(str::trim).filter(|s| !s.is_empty())
+            && !release.tag_name.trim().eq_ignore_ascii_case(tag)
+        {
+            bail!(
+                "请求的内核版本 ({tag}) 与官方最新稳定版 ({}) 不一致，已拒绝降级或篡改升级请求",
+                release.tag_name
+            );
+        }
+        Ok(())
+    }
+
+    /// 后端独立解析并核验最新官方内核 Release（P1-2）：不信任前端 IPC 传入的 Release URL/digest。
+    pub async fn resolve_verified_release_for_upgrade(expected_tag: Option<&str>) -> Result<GithubRelease> {
+        let cached = {
+            let guard = LAST_VERIFIED_RELEASE.lock();
+            guard.as_ref().and_then(|(ts, rel)| {
+                if ts.elapsed() < RELEASE_CACHE_TTL {
+                    Some(rel.clone())
+                } else {
+                    None
+                }
+            })
+        };
+
+        if let Some(rel) = cached
+            && Self::verify_release_tag_matches(&rel, expected_tag).is_ok()
+        {
+            return Ok(rel);
+        }
+
+        let latest = Self::check_latest_release().await?;
+        Self::verify_release_tag_matches(&latest, expected_tag)?;
+        Ok(latest)
+    }
+
     pub async fn check_latest_release() -> Result<GithubRelease> {
         let url = "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest";
         let nm = NetworkManager::new();
-        let mut response = None;
-
         // 1. Try Localhost proxy
-        if let Ok(client) = nm.create_request(ProxyType::Localhost, Some(10), None, false).await {
-            if let Ok(resp) = client.get(url).send().await {
-                if resp.status().is_success() {
-                    response = Some(resp);
-                }
-            }
-        }
+        let mut response = if let Ok(client) = nm.create_request(ProxyType::Localhost, Some(10), None, false).await
+            && let Ok(resp) = client.get(url).send().await
+            && resp.status().is_success()
+        {
+            Some(resp)
+        } else {
+            None
+        };
 
         // 2. Try System proxy
-        if response.is_none() {
-            if let Ok(client) = nm.create_request(ProxyType::System, Some(10), None, false).await {
-                if let Ok(resp) = client.get(url).send().await {
-                    if resp.status().is_success() {
-                        response = Some(resp);
-                    }
-                }
-            }
+        if response.is_none()
+            && let Ok(client) = nm.create_request(ProxyType::System, Some(10), None, false).await
+            && let Ok(resp) = client.get(url).send().await
+            && resp.status().is_success()
+        {
+            response = Some(resp);
         }
 
         // 3. Fallback to Direct connection
@@ -110,6 +159,7 @@ impl CoreUpdater {
             .await
             .context("failed to deserialize GitHub release JSON")?;
 
+        *LAST_VERIFIED_RELEASE.lock() = Some((Instant::now(), release.clone()));
         Ok(release)
     }
 
@@ -329,6 +379,8 @@ impl CoreUpdater {
         Ok(())
     }
 
+    // 单次内核升级顺序状态机（选包/下载/校验/解压/替换/重启恢复）集中在此编排，保留既有函数结构避免割裂错误处理
+    #[allow(clippy::cognitive_complexity)]
     pub async fn upgrade_core(app_handle: AppHandle, release: GithubRelease) -> Result<()> {
         let emit_progress = |status: &str, progress: u32, message: &str| {
             let payload = CoreUpgradeProgress {

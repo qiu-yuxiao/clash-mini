@@ -85,6 +85,7 @@ export const ProxyGroups = (props: Props) => {
   const { handleProxyGroupChange } = useProxySelection({
     onError: (error) => {
       console.error('代理切换失败', error)
+      showNotice.error(error)
     },
   })
 

@@ -52,10 +52,49 @@ fn resolve_antivirus_guide_path() -> Option<PathBuf> {
     select_existing_guide_path(candidates)
 }
 
-/// 在系统文件管理器中打开并高亮选中指定文件或目录
+/// 在系统文件管理器中打开并高亮选中指定文件或目录（限定在应用数据/日志/资源目录内，P3-8）
+fn normalize_scope_path(path: &Path) -> std::result::Result<PathBuf, std::string::String> {
+    if let Ok(canon) = std::fs::canonicalize(path) {
+        return Ok(canon);
+    }
+    if let Some(parent) = path.parent()
+        && let Some(name) = path.file_name()
+        && let Ok(canon_parent) = std::fs::canonicalize(parent)
+    {
+        return Ok(canon_parent.join(name));
+    }
+    Err(format!("路径不存在或无法解析: {}", path.display()))
+}
+
+fn validate_show_in_folder_target(
+    target: &Path,
+    allowed_roots: &[PathBuf],
+) -> std::result::Result<PathBuf, std::string::String> {
+    let normalized_target = normalize_scope_path(target)?;
+    for root in allowed_roots {
+        if let Ok(normalized_root) = std::fs::canonicalize(root)
+            && normalized_target.starts_with(&normalized_root)
+        {
+            return Ok(normalized_target);
+        }
+    }
+    Err(format!("拒绝在应用允许目录之外打开路径: {}", target.display()))
+}
+
 #[tauri::command]
 pub async fn show_in_folder(path: std::path::PathBuf) -> CmdResult<()> {
-    tauri::async_runtime::spawn_blocking(move || crate::utils::help::show_in_folder(&path).stringify_err())
+    let mut allowed_roots = Vec::new();
+    if let Ok(dir) = crate::utils::dirs::app_home_dir() {
+        allowed_roots.push(dir);
+    }
+    if let Ok(dir) = crate::utils::dirs::app_logs_dir() {
+        allowed_roots.push(dir);
+    }
+    if let Ok(dir) = crate::utils::dirs::app_resources_dir() {
+        allowed_roots.push(dir);
+    }
+    let validated_path = validate_show_in_folder_target(&path, &allowed_roots).map_err(String::from)?;
+    tauri::async_runtime::spawn_blocking(move || crate::utils::help::show_in_folder(&validated_path).stringify_err())
         .await
         .map_err(|e| format!("后台任务执行失败: {e}"))?
 }
@@ -168,5 +207,34 @@ mod tests {
             assert!(content.contains("[clash mini_0]"));
             assert!(content.contains("[mini-mihomo.exe]"));
         }
+    }
+
+    #[test]
+    fn show_in_folder_scope_allows_app_dir_and_rejects_external_or_traversal() {
+        let base = std::env::temp_dir().join(format!(
+            "clash_mini_scope_test_{}_{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let app_dir = base.join("app_home");
+        let diag_dir = app_dir.join("diagnostics");
+        let outside_dir = base.join("outside");
+        assert!(fs::create_dir_all(&diag_dir).is_ok());
+        assert!(fs::create_dir_all(&outside_dir).is_ok());
+
+        let diag_zip = diag_dir.join("bundle.zip");
+        let outside_file = outside_dir.join("secret.txt");
+        assert!(fs::write(&diag_zip, b"ok").is_ok());
+        assert!(fs::write(&outside_file, b"nope").is_ok());
+
+        let allowed = vec![app_dir];
+        assert!(validate_show_in_folder_target(&diag_zip, &allowed).is_ok());
+        assert!(validate_show_in_folder_target(&diag_dir, &allowed).is_ok());
+        assert!(validate_show_in_folder_target(&outside_file, &allowed).is_err());
+
+        let traversal = diag_dir.join("..").join("..").join("outside").join("secret.txt");
+        assert!(validate_show_in_folder_target(&traversal, &allowed).is_err());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

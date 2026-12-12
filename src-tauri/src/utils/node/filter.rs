@@ -352,10 +352,10 @@ fn has_embedded_banner_domain(name: &str, lower: &str) -> bool {
         {
             continue;
         }
-        if let Some(tld) = lower.get(idx + 1..r) {
-            if BANNER_DOMAIN_TLDS.contains(&tld) {
-                return true;
-            }
+        if let Some(tld) = lower.get(idx + 1..r)
+            && BANNER_DOMAIN_TLDS.contains(&tld)
+        {
+            return true;
         }
     }
     false
@@ -388,14 +388,15 @@ fn has_colon_quota_or_date(lower: &str) -> bool {
         let int_end = i;
 
         // 1. 年月日期形态：`20\d{2}[-/.年]\d`
-        if int_end - num_start == 4 && rhs.get(num_start..num_start + 2) == Some("20") {
-            if let Some(tail) = rhs.get(int_end..) {
-                let mut tail_chars = tail.chars();
-                if matches!(tail_chars.next(), Some('-' | '/' | '.' | '年'))
-                    && tail_chars.next().is_some_and(|c| c.is_ascii_digit())
-                {
-                    return true;
-                }
+        if int_end - num_start == 4
+            && rhs.get(num_start..num_start + 2) == Some("20")
+            && let Some(tail) = rhs.get(int_end..)
+        {
+            let mut tail_chars = tail.chars();
+            if matches!(tail_chars.next(), Some('-' | '/' | '.' | '年'))
+                && tail_chars.next().is_some_and(|c| c.is_ascii_digit())
+            {
+                return true;
             }
         }
 

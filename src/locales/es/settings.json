@@ -596,6 +596,6 @@
     "settingDisabled": "Desactivado",
     "tunSnifferUpdated": "Sniffer de dominios TUN actualizado",
     "autoLaunchVerifyFailed": "Error al verificar el inicio automático; puede estar bloqueado por seguridad",
-    "invalidPort": "Introduzca un número de puerto válido (1-65535)"
+    "invalidPort": "Introduzca un número de puerto válido (1000-65535)"
   }
 }

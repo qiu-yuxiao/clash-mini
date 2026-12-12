@@ -146,7 +146,7 @@ export const ActiveNodeStatusCard = () => {
     }
   }, [])
 
-  const handleSelfHealRetest = async (e: React.MouseEvent) => {
+  const handleSelfHealRetest = async (e: React.SyntheticEvent) => {
     e.stopPropagation()
     if (!currentProfileUid || testing) return
     setTesting(true)
@@ -209,7 +209,7 @@ export const ActiveNodeStatusCard = () => {
     }
   }, [activeNodeName, activeNodeRecord?.provider])
 
-  const handleTestDelay = async (e: React.MouseEvent) => {
+  const handleTestDelay = async (e: React.SyntheticEvent) => {
     e.stopPropagation()
     if (!activeNodeName || !primaryGroup?.name || !currentProfileUid) return
     setTesting(true)
@@ -240,7 +240,7 @@ export const ActiveNodeStatusCard = () => {
     }
   }
 
-  const handleCycleNode = async (e: React.MouseEvent) => {
+  const handleCycleNode = async (e: React.SyntheticEvent) => {
     e.stopPropagation()
     if (!primaryGroup?.name || !primaryGroup?.all) return
 
@@ -333,6 +333,7 @@ export const ActiveNodeStatusCard = () => {
           void queryClient.invalidateQueries({ queryKey: ['getProxies'] })
         }
         console.error('Failed to select node:', err)
+        showNotice.error(err)
       }
     }
   }
@@ -419,7 +420,16 @@ export const ActiveNodeStatusCard = () => {
       <Tooltip title={t('settings.mini.rotateNodeTooltip')}>
         <Typography
           variant="body2"
+          role="button"
+          tabIndex={0}
+          aria-label={t('settings.mini.rotateNodeTooltip')}
           onClick={handleCycleNode}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              void handleCycleNode(e)
+            }
+          }}
           sx={{
             fontWeight: 'bold',
             fontSize: '12px',
@@ -467,7 +477,16 @@ export const ActiveNodeStatusCard = () => {
               : getDelayManager().formatDelay(delay, latencyTimeout)
           }
           color={delayColor}
+          role="button"
+          tabIndex={0}
+          aria-label={t('settings.mini.testSingleNodeTooltip')}
           onClick={handleTestDelay}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              void handleTestDelay(e)
+            }
+          }}
           sx={{
             fontSize: '11px',
             height: '20px',
@@ -502,12 +521,25 @@ export const ActiveNodeStatusCard = () => {
           <Chip
             size="small"
             color="error"
+            role="button"
+            tabIndex={0}
+            aria-label={
+              networkHealth === 'network_health::offline'
+                ? t('settings.mini.networkOffline')
+                : t('settings.mini.allNodesTimeout')
+            }
             label={
               networkHealth === 'network_health::offline'
                 ? t('settings.mini.networkOffline')
                 : t('settings.mini.allNodesTimeout')
             }
             onClick={handleSelfHealRetest}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                void handleSelfHealRetest(e)
+              }
+            }}
             sx={{
               fontSize: '10px',
               height: '20px',

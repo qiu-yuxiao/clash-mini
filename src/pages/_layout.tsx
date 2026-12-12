@@ -111,6 +111,7 @@ const Layout = () => {
     clientCheckLoading,
     handleClientCheck,
     handleClientUpgrade,
+    handleCloseClientUpdate,
   } = useClientUpdate({ appVersion, setHelpAnchorEl })
 
   const {
@@ -311,17 +312,14 @@ const Layout = () => {
   const themeReady = useMemo(() => Boolean(theme), [theme])
   useLoadingOverlay(themeReady)
 
-  const handleNotice = useCallback(
-    (payload: [string, string]) => {
-      const [status, msg] = payload
-      try {
-        handleNoticeMessage(status, msg, t, () => {})
-      } catch (error) {
-        console.error('[通知处理] 失败:', error)
-      }
-    },
-    [t],
-  )
+  const handleNotice = useCallback((payload: [string, string]) => {
+    const [status, msg] = payload
+    try {
+      handleNoticeMessage(status, msg)
+    } catch (error) {
+      console.error('[通知处理] 失败:', error)
+    }
+  }, [])
   useLayoutEvents(handleNotice)
 
   // Logs dialog state
@@ -672,6 +670,12 @@ const Layout = () => {
                 appVersion={appVersion}
                 coreVersion={coreVersion}
                 primaryBtn3DStyle={primaryBtn3DStyle}
+                autoCheckUpdate={verge?.auto_check_update !== false}
+                onToggleAutoCheckUpdate={(enabled) => {
+                  void patchVerge({ auto_check_update: enabled }).catch(
+                    () => {},
+                  )
+                }}
                 currentLanguage={currentLanguage}
                 switchLanguage={switchLanguage}
               />
@@ -763,6 +767,7 @@ const Layout = () => {
           primaryBtn3DStyle={primaryBtn3DStyle}
           clientUpdateOpen={clientUpdateOpen}
           setClientUpdateOpen={setClientUpdateOpen}
+          onCloseClientUpdate={handleCloseClientUpdate}
           clientStatus={clientStatus}
           appVersion={appVersion}
           clientUpdateObj={clientUpdateObj}

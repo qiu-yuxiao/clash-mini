@@ -48,7 +48,7 @@ jobs:
 
       - name: Pnpm install and check
         run: |
-          pnpm i
+          pnpm install --frozen-lockfile
           pnpm run prebuild ${{ matrix.target }}
 
       - name: Rust Cache

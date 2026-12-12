@@ -100,7 +100,9 @@ export function useCoreUpdate({
     setCoreUpgradeMessage(t('layout.components.dialogs.progress.coreStarting'))
     try {
       await withIpcTimeout(
-        invoke('start_core_upgrade', { release: coreUpdateRelease }),
+        invoke('start_core_upgrade', {
+          expectedTag: coreUpdateRelease.tag_name,
+        }),
         5 * 60 * 1000,
         'start_core_upgrade',
       )

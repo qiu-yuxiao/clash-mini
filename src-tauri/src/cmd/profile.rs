@@ -364,14 +364,20 @@ pub async fn view_profile(index: String) -> CmdResult {
 /// 读取配置文件内容
 #[tauri::command]
 pub async fn read_profile_file(index: String) -> CmdResult<String> {
-    let item = {
+    let file = {
         let profiles = Config::profiles().await;
         let profiles_ref = profiles.latest_arc();
-        PrfItem {
-            file: profiles_ref.get_item(&index).stringify_err()?.file.to_owned(),
-            ..Default::default()
-        }
+        profiles_ref.get_item(&index).stringify_err()?.file.to_owned()
     };
-    let data = item.read_file().stringify_err()?;
-    Ok(data)
+    let Some(file) = file else {
+        return Err(format!("PROFILE_FILE_NOT_FOUND: profile '{index}' has no backing file").into());
+    };
+    let path = dirs::app_profiles_dir().stringify_err()?.join(file.as_str());
+    match std::fs::read_to_string(&path) {
+        Ok(data) => Ok(data.into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(format!("PROFILE_FILE_NOT_FOUND: {}", path.display()).into())
+        }
+        Err(e) => Err(format!("failed to read the file: {e}").into()),
+    }
 }

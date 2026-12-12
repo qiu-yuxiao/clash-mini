@@ -1,3 +1,4 @@
+use clash_verge_logging::{Type, logging};
 use serde_yaml_ng::{Mapping, Value};
 use smartstring::alias::String;
 use std::collections::HashSet;
@@ -18,6 +19,108 @@ pub const HANDLE_FIELDS: [&str; 12] = [
 ];
 
 pub const DEFAULT_FIELDS: [&str; 5] = ["proxies", "proxy-providers", "proxy-groups", "rule-providers", "rules"];
+
+/// 外部订阅允许保留的顶层白名单键（P0-1c）：阻断恶意订阅注入 `listeners`/`hosts`/`script`/`tun`/`authentication` 等高危配置
+pub const SUBSCRIPTION_ALLOWED_TOP_KEYS: [&str; 9] = [
+    "proxies",
+    "proxy-providers",
+    "rule-providers",
+    "dns",
+    "sniffer",
+    "tcp-concurrent",
+    "profile",
+    "find-process-mode",
+    "unified-delay",
+];
+
+/// 运行时配置末端兜底剥离的高危控制键（无论来源均禁止透传给内核）
+pub const DANGEROUS_RUNTIME_KEYS: [&str; 14] = [
+    "listeners",
+    "tunnels",
+    "script",
+    "external-controller-tls",
+    "external-controller-unix",
+    "external-ui",
+    "external-ui-url",
+    "external-ui-name",
+    "ebpf",
+    "geox-url",
+    "geo-auto-update",
+    "authentication",
+    "bind-address",
+    "ntp",
+];
+
+/// 对不受信任的外部订阅实施顶层键白名单过滤（大小写归一化后仅放行安全字段）
+pub fn sanitize_untrusted_subscription(config: &Mapping) -> Mapping {
+    let normalized = use_lowercase(config);
+    let allowed: HashSet<&str> = SUBSCRIPTION_ALLOWED_TOP_KEYS.into_iter().collect();
+    let mut sanitized = Mapping::new();
+    let mut stripped_sensitive = Vec::new();
+
+    for (k, v) in normalized {
+        let Some(key_str) = k.as_str() else {
+            continue;
+        };
+        if allowed.contains(key_str) {
+            sanitized.insert(k, v);
+        } else if matches!(
+            key_str,
+            "listeners"
+                | "hosts"
+                | "tunnels"
+                | "script"
+                | "tun"
+                | "external-controller"
+                | "external-controller-tls"
+                | "external-controller-unix"
+                | "external-ui"
+                | "secret"
+                | "authentication"
+                | "bind-address"
+                | "mixed-port"
+                | "socks-port"
+                | "port"
+                | "allow-lan"
+        ) {
+            stripped_sensitive.push(key_str.to_owned());
+        }
+    }
+
+    if !stripped_sensitive.is_empty() {
+        logging!(
+            warn,
+            Type::Config,
+            "已拦截并剥离订阅中的高危或受控顶层键: {}",
+            stripped_sensitive.join(", ")
+        );
+    }
+
+    sanitized
+}
+
+/// 在配置生成末端再次剥离任意高危运行键，并将残留 `mode: script` 强制收敛为 `rule`（P0-1c）
+pub fn strip_dangerous_runtime_keys(config: &mut Mapping) {
+    let dangerous: HashSet<&str> = DANGEROUS_RUNTIME_KEYS.into_iter().collect();
+    let keys_to_remove: Vec<Value> = config
+        .keys()
+        .filter(|k| {
+            k.as_str()
+                .is_some_and(|s| dangerous.contains(s.to_ascii_lowercase().as_str()))
+        })
+        .cloned()
+        .collect();
+    for key in keys_to_remove {
+        config.remove(&key);
+    }
+    if config
+        .get("mode")
+        .and_then(Value::as_str)
+        .is_some_and(|m| m.eq_ignore_ascii_case("script"))
+    {
+        config.insert(Value::from("mode"), Value::from("rule"));
+    }
+}
 
 pub fn use_lowercase(config: &Mapping) -> Mapping {
     let mut ret = Mapping::new();

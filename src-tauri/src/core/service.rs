@@ -293,19 +293,17 @@ pub(super) async fn start_with_existing_service(config_file: &PathBuf) -> Result
     let app_dir = dirs::app_home_dir()?;
     let cores_dir = app_dir.join("cores");
 
-    let bin_path = if let Some(custom_core_path) =
-        crate::core::core_updater::CoreUpdater::resolve_usable_custom_core(&cores_dir)
-    {
+    // P0-2 (方案 A): Service 模式在 LocalSystem 下运行，禁止执行用户可写目录 %APPDATA%/.../cores/ 中的未签名二进制；
+    // 统一锁定使用随安装包释放且位于受保护安装目录同级的内置内核。
+    let bin_path = current_exe()?.with_file_name(format!("{clash_core}.exe"));
+    if cores_dir.join("mini-mihomo.exe").exists() {
         logging!(
             info,
             Type::Service,
-            "Service using custom core: {}",
-            custom_core_path.display()
+            "Service/TUN 模式基于特权隔离策略使用内置内核 {}（忽略用户可写 cores/ 目录）",
+            bin_path.display()
         );
-        custom_core_path
-    } else {
-        current_exe()?.with_file_name(format!("{clash_core}.exe"))
-    };
+    }
 
     let payload = clash_verge_service_ipc::ClashConfig {
         core_config: CoreConfig {

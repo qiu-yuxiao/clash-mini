@@ -309,18 +309,18 @@ pub fn restore_window_state() -> Option<SavedWindowState> {
         );
 
         // 如果包含位置，校验位置是否依然落在可视屏幕范围内（防止拔插显示器导致丢到外星域）
-        if let (Some(x), Some(y)) = (state.x, state.y) {
-            if !is_position_on_screen(x, y) {
-                logging!(
-                    warn,
-                    Type::Window,
-                    "已保存的窗口位置 ({}, {}) 脱离当前显示器可视范围，安全重置为默认居中",
-                    x,
-                    y
-                );
-                state.x = None;
-                state.y = None;
-            }
+        if let (Some(x), Some(y)) = (state.x, state.y)
+            && !is_position_on_screen(x, y)
+        {
+            logging!(
+                warn,
+                Type::Window,
+                "已保存的窗口位置 ({}, {}) 脱离当前显示器可视范围，安全重置为默认居中",
+                x,
+                y
+            );
+            state.x = None;
+            state.y = None;
         }
         Some(state)
     } else {
@@ -479,10 +479,10 @@ impl WindowManager {
         let app_handle_clone = app_handle.clone();
 
         match app_handle.run_on_main_thread(move || {
-            if let Some(w) = app_handle_clone.get_webview_window(&label) {
-                if let Err(e) = w.hide() {
-                    logging!(debug, Type::Window, "隐藏窗口时出错: {}", e);
-                }
+            if let Some(w) = app_handle_clone.get_webview_window(&label)
+                && let Err(e) = w.hide()
+            {
+                logging!(debug, Type::Window, "隐藏窗口时出错: {}", e);
             }
         }) {
             Ok(_) => {
@@ -541,21 +541,19 @@ impl WindowManager {
 
             // 拔插显示器保护：仅对「本来就处于显示状态」的窗口校验位置。
             // 最小化窗口的坐标不可信（见上），交给下一次正常激活时再校验即可。
-            if !was_minimized {
-                if let (Ok(pos), Ok(scale)) = (w.outer_position(), w.scale_factor()) {
-                    let logical_x = pos.x as f64 / scale;
-                    let logical_y = pos.y as f64 / scale;
-                    if !is_position_on_screen(logical_x, logical_y) {
-                        logging!(
-                            warn,
-                            Type::Window,
-                            "窗口当前位置 ({}, {}) 脱离当前显示器可视范围，安全重置为居中",
-                            logical_x,
-                            logical_y
-                        );
-                        if let Err(e) = w.center() {
-                            logging!(warn, Type::Window, "居中窗口失败: {}", e);
-                        }
+            if !was_minimized && let (Ok(pos), Ok(scale)) = (w.outer_position(), w.scale_factor()) {
+                let logical_x = pos.x as f64 / scale;
+                let logical_y = pos.y as f64 / scale;
+                if !is_position_on_screen(logical_x, logical_y) {
+                    logging!(
+                        warn,
+                        Type::Window,
+                        "窗口当前位置 ({}, {}) 脱离当前显示器可视范围，安全重置为居中",
+                        logical_x,
+                        logical_y
+                    );
+                    if let Err(e) = w.center() {
+                        logging!(warn, Type::Window, "居中窗口失败: {}", e);
                     }
                 }
             }
@@ -701,10 +699,10 @@ impl WindowManager {
                 None
             };
             crate::utils::resolve::window::clear_main_window_hwnd(None);
-            if let Some(w) = app_handle_clone.get_webview_window(&label) {
-                if let Err(e) = w.destroy() {
-                    logging!(debug, Type::Window, "销毁窗口时出错: {}", e);
-                }
+            if let Some(w) = app_handle_clone.get_webview_window(&label)
+                && let Err(e) = w.destroy()
+            {
+                logging!(debug, Type::Window, "销毁窗口时出错: {}", e);
             }
             let _ = tx.send(saved);
         }) {

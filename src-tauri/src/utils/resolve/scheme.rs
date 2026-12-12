@@ -65,6 +65,238 @@ fn is_main_window_visible_to_user() -> bool {
     )
 }
 
+fn host_from_subscription_url(url: &str) -> std::string::String {
+    Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+fn format_scheme_confirm_texts(
+    language: Option<&str>,
+    host: &str,
+    masked_url: &str,
+    name: Option<&str>,
+    will_activate: bool,
+) -> (std::string::String, std::string::String) {
+    let lang = language.unwrap_or("en").trim();
+    let name_line_zh = name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|n| format!("名称：{n}\n"))
+        .unwrap_or_default();
+    let name_line_en = name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|n| format!("Name: {n}\n"))
+        .unwrap_or_default();
+
+    match lang {
+        "zh" => {
+            let action = if will_activate {
+                "将下载、导入并立即激活此订阅作为当前代理配置。"
+            } else {
+                "将下载并追加保存此订阅（不会切换您当前的代理配置）。"
+            };
+            (
+                "Clash Mini - 确认导入订阅".to_string(),
+                format!(
+                    "检测到外部链接请求导入订阅：\n\n来源域名：{host}\n{name_line_zh}订阅地址：{masked_url}\n\n执行动作：{action}\n\n请确认您信任此来源后再继续导入。"
+                ),
+            )
+        }
+        "zhtw" => {
+            let action = if will_activate {
+                "將下載、匯入並立即啟用此訂閱作為目前代理設定。"
+            } else {
+                "將下載並追加儲存此訂閱（不會切換您目前的代理設定）。"
+            };
+            (
+                "Clash Mini - 確認匯入訂閱".to_string(),
+                format!(
+                    "偵測到外部連結請求匯入訂閱：\n\n來源網域：{host}\n{name_line_zh}訂閱位址：{masked_url}\n\n執行動作：{action}\n\n請確認您信任此來源後再繼續匯入。"
+                ),
+            )
+        }
+        "jp" => {
+            let action = if will_activate {
+                "このサブスクリプションをダウンロード・インポートし、直ちに有効化します。"
+            } else {
+                "このサブスクリプションをダウンロードして追加保存します（現在の設定は切り替えません）。"
+            };
+            (
+                "Clash Mini - サブスクリプションのインポート確認".to_string(),
+                format!(
+                    "外部リンクからサブスクリプションのインポート要求を受信しました：\n\nドメイン：{host}\n{name_line_en}URL：{masked_url}\n\n動作：{action}\n\n信頼できる送信元であることを確認してください。"
+                ),
+            )
+        }
+        "ko" => {
+            let action = if will_activate {
+                "이 구독을 다운로드 및 가져온 후 즉시 활성화합니다."
+            } else {
+                "이 구독을 다운로드하여 목록에 추가합니다(현재 프로필은 변경하지 않음)."
+            };
+            (
+                "Clash Mini - 구독 가져오기 확인".to_string(),
+                format!(
+                    "외부 링크를 통해 구독 가져오기가 요청되었습니다:\n\n도메인: {host}\n{name_line_en}URL: {masked_url}\n\n동작: {action}\n\n신뢰할 수 있는 출처인지 확인한 후 진행하세요."
+                ),
+            )
+        }
+        "ru" => {
+            let action = if will_activate {
+                "Подписка будет загружена, импортирована и сразу активирована."
+            } else {
+                "Подписка будет загружена и добавлена без смены текущего профиля."
+            };
+            (
+                "Clash Mini — Подтверждение импорта подписки".to_string(),
+                format!(
+                    "Получен запрос на импорт подписки по внешней ссылке:\n\nДомен: {host}\n{name_line_en}URL: {masked_url}\n\nДействие: {action}\n\nПродолжайте только если доверяете источнику."
+                ),
+            )
+        }
+        "de" => {
+            let action = if will_activate {
+                "Dieses Abonnement wird heruntergeladen, importiert und sofort aktiviert."
+            } else {
+                "Dieses Abonnement wird heruntergeladen und hinzugefügt, ohne das aktive Profil zu wechseln."
+            };
+            (
+                "Clash Mini – Abonnement-Import bestätigen".to_string(),
+                format!(
+                    "Externer Link fordert den Import eines Abonnements an:\n\nDomain: {host}\n{name_line_en}URL: {masked_url}\n\nAktion: {action}\n\nNur fortfahren, wenn Sie dieser Quelle vertrauen."
+                ),
+            )
+        }
+        "es" => {
+            let action = if will_activate {
+                "Se descargará, importará y activará esta suscripción de inmediato."
+            } else {
+                "Se descargará y añadirá esta suscripción sin cambiar el perfil activo."
+            };
+            (
+                "Clash Mini - Confirmar importación de suscripción".to_string(),
+                format!(
+                    "Un enlace externo solicitó importar una suscripción:\n\nDominio: {host}\n{name_line_en}URL: {masked_url}\n\nAcción: {action}\n\nContinúe solo si confía en esta fuente."
+                ),
+            )
+        }
+        "tr" => {
+            let action = if will_activate {
+                "Bu abonelik indirilecek, içe aktarılacak ve hemen etkinleştirilecek."
+            } else {
+                "Bu abonelik indirilecek ve mevcut profil değiştirilmeden eklenecek."
+            };
+            (
+                "Clash Mini - Abonelik İçe Aktarma Onayı".to_string(),
+                format!(
+                    "Harici bir bağlantı abonelik içe aktarmak istiyor:\n\nAlan adı: {host}\n{name_line_en}URL: {masked_url}\n\nİşlem: {action}\n\nYalnızca kaynağa güveniyorsanız devam edin."
+                ),
+            )
+        }
+        "id" => {
+            let action = if will_activate {
+                "Langganan ini akan diunduh, diimpor, dan langsung diaktifkan."
+            } else {
+                "Langganan ini akan diunduh dan ditambahkan tanpa mengganti profil aktif."
+            };
+            (
+                "Clash Mini - Konfirmasi Impor Langganan".to_string(),
+                format!(
+                    "Tautan eksternal meminta impor langganan:\n\nDomain: {host}\n{name_line_en}URL: {masked_url}\n\nTindakan: {action}\n\nLanjutkan hanya jika Anda memercayai sumber ini."
+                ),
+            )
+        }
+        "ar" => {
+            let action = if will_activate {
+                "سيتم تنزيل هذا الاشتراك واستيراده وتفعيله فورًا."
+            } else {
+                "سيتم تنزيل هذا الاشتراك وإضافته دون تبديل الملف الشخصي الحالي."
+            };
+            (
+                "Clash Mini - تأكيد استيراد الاشتراك".to_string(),
+                format!(
+                    "طلب رابط خارجي استيراد اشتراك:\n\nالنطاق: {host}\n{name_line_en}الرابط: {masked_url}\n\nالإجراء: {action}\n\nتابع فقط إذا كنت تثق بهذا المصدر."
+                ),
+            )
+        }
+        "fa" => {
+            let action = if will_activate {
+                "این اشتراک دانلود، وارد و بلافاصله فعال خواهد شد."
+            } else {
+                "این اشتراک بدون تغییر پروفایل فعلی دانلود و اضافه خواهد شد."
+            };
+            (
+                "Clash Mini - تایید وارد کردن اشتراک".to_string(),
+                format!(
+                    "یک پیوند خارجی درخواست وارد کردن اشتراک دارد:\n\nدامنه: {host}\n{name_line_en}نشانی: {masked_url}\n\nعملیات: {action}\n\nفقط در صورت اعتماد به این منبع ادامه دهید."
+                ),
+            )
+        }
+        "tt" => {
+            let action = if will_activate {
+                "Бу язылу йөкләнәчәк, импортланачак һәм шунда ук активлаштырылачак."
+            } else {
+                "Бу язылу агымдагы профильне алыштырмыйча йөкләнәчәк һәм өстәләчәк."
+            };
+            (
+                "Clash Mini - Язылуны импортлауны раслау".to_string(),
+                format!(
+                    "Тышкы сылтама язылуны импортларга сорады:\n\nДомен: {host}\n{name_line_en}URL: {masked_url}\n\nГамәл: {action}\n\nБу чыганакка ышансагыз гына дәвам итегез."
+                ),
+            )
+        }
+        _ => {
+            let action = if will_activate {
+                "This will download, import, and immediately activate this subscription."
+            } else {
+                "This will download and append this subscription without switching your active profile."
+            };
+            (
+                "Clash Mini - Confirm Subscription Import".to_string(),
+                format!(
+                    "An external link requested to import a subscription:\n\nDomain: {host}\n{name_line_en}URL: {masked_url}\n\nAction: {action}\n\nOnly continue if you trust this source."
+                ),
+            )
+        }
+    }
+}
+
+#[cfg(windows)]
+fn confirm_scheme_import_dialog(title: &str, message: &str) -> bool {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt as _;
+    unsafe extern "system" {
+        fn MessageBoxW(hwnd: *mut std::ffi::c_void, lpText: *const u16, lpCaption: *const u16, uType: u32) -> i32;
+    }
+    const MB_YESNO: u32 = 0x0000_0004;
+    const MB_ICONQUESTION: u32 = 0x0000_0020;
+    const MB_DEFBUTTON2: u32 = 0x0000_0100;
+    const MB_SETFOREGROUND: u32 = 0x0001_0000;
+    const MB_TOPMOST: u32 = 0x0004_0000;
+    const IDYES: i32 = 6;
+
+    let wide_message: Vec<u16> = OsStr::new(message).encode_wide().chain(Some(0)).collect();
+    let wide_title: Vec<u16> = OsStr::new(title).encode_wide().chain(Some(0)).collect();
+    let ret = unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            wide_message.as_ptr(),
+            wide_title.as_ptr(),
+            MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST,
+        )
+    };
+    ret == IDYES
+}
+
+#[cfg(not(windows))]
+fn confirm_scheme_import_dialog(_title: &str, _message: &str) -> bool {
+    false
+}
+
 pub(super) async fn resolve_scheme(param: &str) -> Result<()> {
     let param_str = if param.starts_with("[") && param.len() > 4 {
         param
@@ -88,6 +320,40 @@ pub(super) async fn resolve_scheme(param: &str) -> Result<()> {
         );
         return Ok(());
     };
+
+    let url_lower = url.trim().to_ascii_lowercase();
+    if !url_lower.starts_with("http://") && !url_lower.starts_with("https://") {
+        logging!(
+            warn,
+            Type::Config,
+            "deep link subscription url must use http(s): {}",
+            help::mask_url(&url)
+        );
+        return Ok(());
+    }
+
+    let had_current_profile = {
+        let profiles = Config::profiles().await;
+        profiles.latest_arc().current.is_some()
+    };
+    let language = Config::verge().await.latest_arc().language.clone();
+    let host = host_from_subscription_url(&url);
+    let masked_url = help::mask_url(&url);
+    let (title, body) = format_scheme_confirm_texts(
+        language.as_deref(),
+        &host,
+        &masked_url,
+        name.as_deref(),
+        !had_current_profile,
+    );
+
+    let confirmed = tokio::task::spawn_blocking(move || confirm_scheme_import_dialog(&title, &body))
+        .await
+        .unwrap_or(false);
+    if !confirmed {
+        logging!(info, Type::Config, "用户取消了深链订阅导入: {masked_url}");
+        return Ok(());
+    }
 
     import_subscription(&url, name.as_ref()).await;
     Ok(())
@@ -334,5 +600,30 @@ mod tests {
                 "clash-verge://install-config?url=https://c.com/sub",
             ]
         );
+    }
+
+    #[test]
+    fn test_format_scheme_confirm_texts_shows_domain_masked_url_and_effect() {
+        let (zh_title, zh_body) = format_scheme_confirm_texts(
+            Some("zh"),
+            "sub.example.com",
+            "https://sub.example.com/sub?***",
+            Some("MySub"),
+            true,
+        );
+        assert!(zh_title.contains("确认导入"));
+        assert!(zh_body.contains("sub.example.com"));
+        assert!(zh_body.contains("MySub"));
+        assert!(zh_body.contains("立即激活"));
+
+        let (_en_title, en_body) = format_scheme_confirm_texts(
+            Some("en"),
+            "sub.example.com",
+            "https://sub.example.com/sub?***",
+            None,
+            false,
+        );
+        assert!(en_body.contains("sub.example.com"));
+        assert!(en_body.contains("without switching"));
     }
 }

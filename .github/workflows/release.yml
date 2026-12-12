@@ -64,6 +64,9 @@ jobs:
             exit 1
           fi
 
+      - name: Run verify.py preflight checks
+        run: python3 verify.py
+
       # ⚠️ 预验证 git 推送权限（不实际推送，只检查认证）
       - name: Pre-validate git authentication
         run: |
@@ -98,7 +101,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Install Rust Stable
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.95.0'
           targets: x86_64-pc-windows-msvc
@@ -137,7 +140,7 @@ jobs:
 
       - name: Pnpm install and build
         run: |
-          pnpm i
+          pnpm install --frozen-lockfile
           pnpm run prebuild x86_64-pc-windows-msvc
           pnpm run web:build
 

@@ -8,8 +8,10 @@
  *
  * 放在 window 上是因为这两个订阅者分属不同 React 子树，无法共享 ref/context。
  */
-interface ResizingFlag {
-  __isResizing?: boolean
+declare global {
+  interface Window {
+    __isResizing?: boolean
+  }
 }
 
 export interface ResizeEndedDetail {
@@ -21,10 +23,7 @@ export interface ResizeEndedDetail {
 export const RESIZE_ENDED_EVENT = 'clash-mini-resize-ended'
 
 export function isWindowResizing(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    (window as unknown as ResizingFlag).__isResizing === true
-  )
+  return typeof window !== 'undefined' && window.__isResizing === true
 }
 
 export function setWindowResizing(
@@ -32,9 +31,8 @@ export function setWindowResizing(
   detail?: ResizeEndedDetail,
 ): void {
   if (typeof window !== 'undefined') {
-    const win = window as unknown as ResizingFlag
-    const wasResizing = win.__isResizing === true
-    win.__isResizing = value
+    const wasResizing = window.__isResizing === true
+    window.__isResizing = value
     if (wasResizing && !value) {
       window.dispatchEvent(
         new CustomEvent<ResizeEndedDetail | undefined>(RESIZE_ENDED_EVENT, {

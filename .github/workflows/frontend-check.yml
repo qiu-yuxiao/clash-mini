@@ -4,6 +4,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   HUSKY: 0
 
@@ -73,3 +76,11 @@ jobs:
       - name: Run TypeScript typecheck
         if: steps.check_frontend.outputs.frontend == 'true'
         run: pnpm typecheck
+
+      - name: Run i18n check
+        if: steps.check_frontend.outputs.frontend == 'true'
+        run: pnpm i18n:check
+
+      - name: Run unit tests
+        if: steps.check_frontend.outputs.frontend == 'true'
+        run: pnpm test

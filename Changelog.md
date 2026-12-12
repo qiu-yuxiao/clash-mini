@@ -1,3 +1,44 @@
+## v3.7.3
+
+### 🛡️ 安全边界全面加固（BUG-431）
+
+- **单实例控制面鉴权与深链二次确认**：
+  - 将 `server.rs` 单实例路由 `/commands/scheme` 与 `/commands/visible` 改为 `POST`（JSON 载荷）并强制校验 `Host: 127.0.0.1:<port>`、`X-Clash-Mini-IPC: 1`，拒绝携带 `Origin`/`Referer`/`Sec-Fetch-Site`/`Sec-Fetch-Mode` 的跨站请求；为 `/commands/pac` 增加本机 `Host` 过滤；
+  - `scheme.rs` 导入远端订阅前弹出置顶 Win32 原生确认弹窗，明示来源主机名、脱敏 URL 及覆盖/追加生效方式。
+- **订阅解析与运行期配置沙箱**：
+  - `enhance/field.rs` 与 `enhance/agreements.rs` 对外部订阅强制执行顶层键白名单，拦截 `type: file` proxy/rule provider 并将其 `path` 锁定至 `./proxy_providers/` 与 `./ruleset/` 子目录；
+  - `enhance()` 末尾剥离 `authentication`/`skip-auth-prefixes`/`profile.store-selected` 等高危运行期键，并无条件将 `mode: script` 降回 `rule`；YAML 解析增设 `MAX_YAML_ALIAS_REFS = 2000` 展开预算校验。
+- **服务提权边界与配置持久面收敛**：
+  - `service.rs` 锁定服务模式仅拉起与 `current_exe()` 同级目录的核心二进制，`pe_verify.rs` 拦截自定义核心路径上的符号链接与重解析点；
+  - `core_updater` 使用 30 分钟已核验 Release 缓存与 `expected_tag` 一致性/防降级校验，不再信任 IPC 传入下载地址或摘要；
+  - 禁止通过 `patch_config` 写入 `startup_script`、禁止持久化 `danger_accept_invalid_certs`，关闭 `assetProtocol` 与 `shell:allow-open` 并迁移帮助菜单链接至 `openWebUrl`/`showInFolder`。
+
+### 🔄 默认开启软件自动检查更新与启动残留代理自愈（BUG-432）
+
+- **客户端自动检查更新（`verge.yaml` `v3→v4` 迁移与菜单开关）**：
+  - `IVerge::template()` 默认开启 `auto_check_update: Some(true)`，`migrate.rs` 将版本升级至 `v4` 完成存量配置平滑迁移（升级后若用户在界面手动关闭，后续启动尊重选择）；
+  - 前端启动延迟 15 秒执行一次 24 小时节流静默检查并记住用户忽略版本，可在「设置 → ? 帮助菜单」中随时开关。
+- **启动失败残留系统代理安全清理**：
+  - `resolve/mod.rs` 在内核 `NotRunning` 启动分支探测 OS 系统代理与 PAC 配置，仅当确认指向本程序自身失效混合端口/PAC 端口时自动调用 `reset_sysproxy()` 恢复网络连接，避免误伤第三方代理。
+
+### 🧹 前端配置写安全与并发收敛（BUG-433）
+
+- **快捷分流防误清空与防假成功**：
+  - `cmd/profile.rs::read_profile_file` 显式区分 `PROFILE_FILE_NOT_FOUND` 与 IPC 超时/其他读取失败；`quick-routing.ts` 仅在文件确实缺失时初始化空对象、其余异常向上抛出，四条写路径在 `applied === false` 时直接中止并移除 `enhanceProfiles()` 误兜底。
+- **全局串行队列、端口校验统一与失败反馈**：
+  - 新增模块级 `createSerialQueue()`（`async-queue.ts`），全面替换 `use-verge`/`use-clash`/`use-profiles` 中按实例隔离的 `useLockFn`；
+  - 前后端端口合法范围统一至 `1000–65535`（同步更新 13 语种 `invalidPort` 文案）且端口保存改为先写内核再写配置；补全首次引导 `await patchVerge`、`handleSelectProfile` 失败早退、节点/连接操作错误提示及全局异常 `frontendLog` 上报。
+
+### 🔧 构建供应链、CI/Clippy 收敛与目录边界加固（BUG-434）
+
+- **供应链校验与字体清理**：
+  - `prebuild.mjs` 锁定 `mihomo v1.19.33`、`clash-verge-service-ipc v2.3.3` 与 `enableLoopback.exe` 官方 Release SHA-256 摘要，移除工作区 `SF-Pro.ttf` 并在 `verify.py` 纳入 3 文件版本一致与字体禁入检查；
+  - `bump_version.py` 停止本地预写 `updater/app-update.json`，`release.ps1`/`.husky/pre-commit`/`Makefile.toml` 与 GitHub Actions 工作流移除 `--no-verify`、`http.sslVerify false` 并补充权限与冻结依赖约束。
+- **代码质量、`show_in_folder` 边界与文档同步**：
+  - 移除 `lib.rs` 全局 `collapsible_if`/`cognitive_complexity` 放行并收敛全部 `collapsible_if`/`useless_let_if_seq`；为 `cmd/app.rs::show_in_folder` 补充 `app_home_dir`/`app_logs_dir`/`app_resources_dir` canonicalize 目录边界约束；消除前端非测试源码全部 `as unknown as` 强转、补充 `pagehide`/键盘无障碍属性并同步中英文指南。
+
+---
+
 ## v3.7.2
 
 ### 🛡️ 根治冷启动 `Platform` 竞态 Panic、NSIS 升级误删自启与全链路启动/退出加固（BUG-430）

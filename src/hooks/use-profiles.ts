@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { useLockFn } from 'ahooks'
 import { useCallback } from 'react'
 
 import {
@@ -12,8 +11,11 @@ import {
 import { selectNodeForGroupWithTimeout } from '@/services/mihomo-api'
 import { queryClient } from '@/services/query-client'
 import type { IProfileItem, IProfilesConfig } from '@/types/profile'
+import { createSerialQueue } from '@/utils/async-queue'
 import { debugLog } from '@/utils/debug'
 import { matchNodeFilter } from '@/utils/node'
+
+const profilesMutationQueue = createSerialQueue()
 
 // 从 localStorage 的 proxy-head-state 读取当前 profile 的过滤词（与后端 match_node_filter 语义一致：
 // 支持 | 多关键词 OR、空格 AND 与 - / ! 前缀排除）。读取失败或为空时返回 ''，等价于"无过滤"，即全部节点都在子集内。
@@ -82,62 +84,72 @@ export const useProfiles = () => {
     [],
   )
 
-  const patchProfiles = useLockFn(
-    async (
+  const patchProfiles = useCallback(
+    (
       value: Partial<IProfilesConfig>,
       signal?: AbortSignal,
       options?: { deferRefreshOnSuccess?: boolean },
-    ) => {
-      try {
-        if (signal?.aborted) {
-          throw new DOMException('Operation was aborted', 'AbortError')
-        }
-        const success = await patchProfilesConfig(value)
+    ) =>
+      profilesMutationQueue(async () => {
+        try {
+          if (signal?.aborted) {
+            throw new DOMException('Operation was aborted', 'AbortError')
+          }
+          const success = await patchProfilesConfig(value)
 
-        if (signal?.aborted) {
-          throw new DOMException('Operation was aborted', 'AbortError')
-        }
+          if (signal?.aborted) {
+            throw new DOMException('Operation was aborted', 'AbortError')
+          }
 
-        if (!options?.deferRefreshOnSuccess || !success) {
+          if (!options?.deferRefreshOnSuccess || !success) {
+            await mutateProfiles()
+          }
+
+          return success
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'AbortError') {
+            throw error
+          }
+
           await mutateProfiles()
-        }
-
-        return success
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') {
           throw error
         }
-
-        await mutateProfiles()
-        throw error
-      }
-    },
+      }),
+    [mutateProfiles],
   )
 
-  const patchCurrent = useLockFn(async (value: Partial<IProfileItem>) => {
-    if (profiles?.current) {
-      await patchProfile(profiles.current, value)
-      // 同步更新 React Query 内存缓存
-      queryClient.setQueryData<IProfilesConfig>(['getProfiles'], (old) => {
-        if (!old) return old
-        return {
-          ...old,
-          items: old.items?.map((item) => {
-            if (item && item.uid === profiles.current) {
-              return {
-                ...item,
-                ...value,
-              }
+  const patchCurrent = useCallback(
+    (value: Partial<IProfileItem>) =>
+      profilesMutationQueue(async () => {
+        const cached = queryClient.getQueryData<IProfilesConfig>([
+          'getProfiles',
+        ])
+        const currentUid = cached?.current ?? (await getProfiles())?.current
+        if (currentUid) {
+          await patchProfile(currentUid, value)
+          // 同步更新 React Query 内存缓存
+          queryClient.setQueryData<IProfilesConfig>(['getProfiles'], (old) => {
+            if (!old) return old
+            return {
+              ...old,
+              items: old.items?.map((item) => {
+                if (item && item.uid === currentUid) {
+                  return {
+                    ...item,
+                    ...value,
+                  }
+                }
+                return item
+              }),
             }
-            return item
-          }),
+          })
+          if (!value.selected) {
+            await mutateProfiles()
+          }
         }
-      })
-      if (!value.selected) {
-        await mutateProfiles()
-      }
-    }
-  })
+      }),
+    [mutateProfiles],
+  )
 
   // 根据selected的节点选择恢复 PROXY 组
   // 【核心架构约定】Mini 只有 PROXY 一个有效代理组，此函数只处理 PROXY 组，

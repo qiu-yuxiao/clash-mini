@@ -174,3 +174,15 @@ fn test_validate_official_mihomo_asset_url_and_decompression_cap() {
     let mut out_err = Vec::new();
     assert!(CoreUpdater::copy_with_max_bytes(io::Cursor::new(&data), &mut out_err, 99).is_err());
 }
+
+#[test]
+fn test_verify_release_tag_matches_blocks_downgrade_or_mismatch() {
+    let latest = super::GithubRelease {
+        tag_name: "v1.19.33".to_string(),
+        assets: vec![],
+    };
+    assert!(CoreUpdater::verify_release_tag_matches(&latest, None).is_ok());
+    assert!(CoreUpdater::verify_release_tag_matches(&latest, Some("v1.19.33")).is_ok());
+    assert!(CoreUpdater::verify_release_tag_matches(&latest, Some("V1.19.33")).is_ok());
+    assert!(CoreUpdater::verify_release_tag_matches(&latest, Some("v1.18.0")).is_err());
+}

@@ -39,7 +39,6 @@ clash-verge-limiter = { workspace = true }
 sysinfo = { workspace = true }
 tauri-plugin-clipboard-manager = { workspace = true }
 tauri = { workspace = true, features = [
-  "protocol-asset",
   "devtools",
   "tray-icon",
   "image-ico",
