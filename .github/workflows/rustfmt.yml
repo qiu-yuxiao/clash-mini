@@ -6,6 +6,9 @@ name: Check Formatting
 
 on:
   pull_request:
+  push:
+    branches: [dev]
+  workflow_dispatch:
 
 permissions:
   contents: read

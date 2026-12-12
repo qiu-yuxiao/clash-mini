@@ -15,7 +15,7 @@ use self::agreements::{enforce_mini_agreements, merge_profiles_proxies_and_provi
 use self::dns::{apply_mandatory_dns_settings, sanitize_dns_upstreams};
 use self::{
     chain::{AsyncChainItemFrom as _, ChainItem, ChainType},
-    field::{sanitize_untrusted_subscription, strip_dangerous_runtime_keys, use_keys, use_lowercase, use_sort},
+    field::{sanitize_profile_by_source, strip_dangerous_runtime_keys, use_keys, use_lowercase, use_sort},
     merge::use_merge,
     seq::{SeqMap, use_seq},
     tun::use_tun_with_sniffer,
@@ -41,6 +41,7 @@ struct ConfigValues {
 #[derive(Debug)]
 struct ProfileItems {
     config: Mapping,
+    is_remote: bool,
     merge_item: ChainItem,
     rules_item: ChainItem,
     proxies_item: ChainItem,
@@ -51,6 +52,7 @@ impl Default for ProfileItems {
     fn default() -> Self {
         Self {
             config: Default::default(),
+            is_remote: true,
             merge_item: ChainItem {
                 data: ChainType::Merge(Mapping::new()),
             },
@@ -193,10 +195,12 @@ async fn collect_profile_items() -> Result<ProfileItems> {
         data: ChainType::Merge(Mapping::new()),
     });
 
+    let is_remote = current_item.itype.as_deref() != Some("local");
     drop(profiles_arc);
 
     Ok(ProfileItems {
         config: current,
+        is_remote,
         merge_item,
         rules_item,
         proxies_item,
@@ -364,7 +368,7 @@ pub async fn enhance() -> Result<(Mapping, HashSet<String>)> {
 
     // collect profile items
     let profile = collect_profile_items().await?;
-    let mut config = sanitize_untrusted_subscription(&profile.config);
+    let mut config = sanitize_profile_by_source(&profile.config, profile.is_remote);
 
     // Always merge proxies from all remote and local subscription files
     let profiles = Config::profiles().await;

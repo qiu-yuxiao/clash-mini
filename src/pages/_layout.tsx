@@ -98,9 +98,6 @@ const Layout = () => {
   const [helpAnchorEl, setHelpAnchorEl] = useState<null | HTMLElement>(null)
   const [appVersion, setAppVersion] = useState<string>('')
 
-  // 必须在 useCoreUpdate 之前调用，以提供 coreVersion/mutateVersion
-  const { version: coreVersion, mutateVersion } = useClash()
-
   const {
     clientUpdateOpen,
     setClientUpdateOpen,
@@ -113,18 +110,6 @@ const Layout = () => {
     handleClientUpgrade,
     handleCloseClientUpdate,
   } = useClientUpdate({ appVersion, setHelpAnchorEl })
-
-  const {
-    coreUpdateOpen,
-    setCoreUpdateOpen,
-    coreUpdateRelease,
-    coreUpgradeStatus,
-    coreUpgradeProgress,
-    coreUpgradeMessage,
-    coreCheckLoading,
-    handleCoreCheck,
-    handleCoreUpgrade,
-  } = useCoreUpdate({ coreVersion, mutateVersion, setHelpAnchorEl })
 
   const mode = useThemeMode()
   const { t } = useTranslation()
@@ -212,6 +197,23 @@ const Layout = () => {
     handleAddUrlClick,
     handleTakeoverModeChange,
   } = useProxyModeActions({ activateSelected })
+
+  const isTunMode = Boolean(verge?.enable_tun_mode)
+
+  // 必须在 useCoreUpdate 之前调用，以提供 coreVersion/mutateVersion
+  const { version: coreVersion, mutateVersion } = useClash()
+
+  const {
+    coreUpdateOpen,
+    setCoreUpdateOpen,
+    coreUpdateRelease,
+    coreUpgradeStatus,
+    coreUpgradeProgress,
+    coreUpgradeMessage,
+    coreCheckLoading,
+    handleCoreCheck,
+    handleCoreUpgrade,
+  } = useCoreUpdate({ coreVersion, mutateVersion, setHelpAnchorEl, isTunMode })
 
   const { language } = verge ?? {}
 
@@ -782,6 +784,7 @@ const Layout = () => {
           coreUpgradeProgress={coreUpgradeProgress}
           coreUpgradeMessage={coreUpgradeMessage}
           handleCoreUpgrade={handleCoreUpgrade}
+          isTunMode={isTunMode}
           logsOpen={logsOpen}
           setLogsOpen={setLogsOpen}
           deleteConfirmProfile={deleteConfirmProfile}

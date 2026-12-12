@@ -8,7 +8,7 @@
       "importAndStart": "İçe aktar ve etkinleştir",
       "later": "Daha sonra elle yapılandır",
       "errEmpty": "Lütfen bir abonelik bağlantısı gir veya yapıştır",
-      "errScheme": "Abonelik URL’si (http(s)://) veya düğüm URI’leri (vmess://, vless://, ss://, trojan://, hysteria2:// vb.) girin",
+      "errScheme": "Abonelik URL (http(s)://), derin bağlantı (clash://), Clash YAML/sing-box JSON/SIP008 JSON/Base64 veya düğüm URI'leri (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks) girin",
       "errImport": "İçe aktarma başarısız. Bağlantıyı kontrol edip tekrar dene",
       "readyTitle": "Kullanıma Hazır",
       "imported": "Abonelik içe aktarıldı ve etkinleştirildi",
@@ -66,7 +66,8 @@
       "core": {
         "title": "Mihomo Çekirdeği Güncellemesi",
         "fetching": "Alınıyor...",
-        "updateDone": "Güncelleme tamamlandı"
+        "updateDone": "Güncelleme tamamlandı",
+        "tunDisabledHint": "TUN/Hizmet modu etkin. Çekirdek uygulama sürümüyle birlikte güncellenir; ayrı sıcak güncelleme devre dışıdır."
       },
       "progress": {
         "coreStarting": "Çekirdek yükseltme görevi başlatılıyor...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "Genel Proxy moduna geçildi",
     "switchedToGfwlist": "GFWList moduna geçildi",
     "switchedToAddUrl": "Kural Ekle moduna geçildi",
-    "profileActivationFailed": "3 denemeden sonra profil etkinleştirilemedi. Ağı veya aboneliği kontrol edin."
+    "profileActivationFailed": "3 denemeden sonra profil etkinleştirilemedi. Ağı veya aboneliği kontrol edin.",
+    "coreUpdateDisabledInTun": "TUN/Hizmet modunda çekirdek uygulama sürümüyle güncellenir. Çekirdeği ayrı güncellemek için Sistem Proxy moduna geçin."
   }
 }

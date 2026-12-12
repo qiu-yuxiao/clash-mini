@@ -144,6 +144,11 @@ jobs:
           pnpm run prebuild x86_64-pc-windows-msvc
           pnpm run web:build
 
+      - name: Run Rust unit tests
+        env:
+          CLASH_MINI_TEST_LINK: '1'
+        run: cargo test --lib --workspace
+
       # Tauri build → 生成 setup.exe 并自动签名（如果私钥环境变量已设置）
       - name: Tauri build (generates setup.exe)
         uses: tauri-apps/tauri-action@v0.6.2
@@ -363,6 +368,33 @@ jobs:
             console.log('✅ latest.json generated');
           EOF
 
+          # Assert latest.json matches downloaded Draft Release assets before upload (P2-3)
+          VERSION="$VERSION" SIG_CONTENT="$SIG_CONTENT" SETUP_SIZE="$SETUP_SIZE" SETUP_FILENAME="$SETUP_FILENAME" TAG_NAME="${{ github.ref_name }}" node <<'EOF'
+            const fs = require('fs');
+            const { execFileSync } = require('child_process');
+            const manifest = JSON.parse(fs.readFileSync('latest.json', 'utf8'));
+            const win = manifest.platforms && manifest.platforms['windows-x86_64'];
+            if (manifest.version !== process.env.VERSION) {
+              throw new Error(`version mismatch: ${manifest.version} !== ${process.env.VERSION}`);
+            }
+            if (!win || typeof win.signature !== 'string' || win.signature.length === 0 || win.signature !== process.env.SIG_CONTENT) {
+              throw new Error('signature missing or mismatched in latest.json');
+            }
+            if (Number(win.size) !== Number(process.env.SETUP_SIZE) || Number(win.size) <= 0) {
+              throw new Error(`size mismatch in latest.json: ${win && win.size}`);
+            }
+            const expectedUrl = `https://github.com/qiu-yuxiao/clash-mini/releases/download/${process.env.TAG_NAME}/${encodeURIComponent(process.env.SETUP_FILENAME)}`;
+            if (win.url !== expectedUrl) {
+              throw new Error(`url mismatch: ${win.url} !== ${expectedUrl}`);
+            }
+            const assetsRaw = execFileSync('gh', ['api', `repos/qiu-yuxiao/clash-mini/releases/tags/${process.env.TAG_NAME}`, '--jq', '.assets[].name'], { encoding: 'utf8' });
+            const assets = assetsRaw.split(/\r?\n/).filter(Boolean);
+            if (!assets.includes(process.env.SETUP_FILENAME) || !assets.includes(`${process.env.SETUP_FILENAME}.sig`)) {
+              throw new Error(`Draft release assets missing ${process.env.SETUP_FILENAME} or .sig`);
+            }
+            console.log('✅ latest.json consistency assertions passed');
+          EOF
+
           gh release upload ${{ github.ref_name }} latest.json --repo qiu-yuxiao/clash-mini --clobber
           echo "✅ latest.json uploaded to Draft Release"
 
@@ -438,6 +470,27 @@ jobs:
           gh release download ${{ github.ref_name }} --repo qiu-yuxiao/clash-mini --pattern "latest.json" --dir ./downloads --clobber
           mkdir -p updater
           cp ./downloads/latest.json updater/app-update.json
+          cmp -s ./downloads/latest.json updater/app-update.json
+          VERSION=$(node -p "require('./package.json').version")
+          TAG_NAME="${{ github.ref_name }}" VERSION="$VERSION" node <<'EOF'
+            const fs = require('fs');
+            const { execFileSync } = require('child_process');
+            const manifest = JSON.parse(fs.readFileSync('updater/app-update.json', 'utf8'));
+            const win = manifest.platforms && manifest.platforms['windows-x86_64'];
+            if (manifest.version !== process.env.VERSION) {
+              throw new Error(`app-update.json version mismatch: ${manifest.version} !== ${process.env.VERSION}`);
+            }
+            if (!win || !win.signature || Number(win.size) <= 0 || !win.url) {
+              throw new Error('app-update.json missing required platform fields');
+            }
+            const expectedFilename = decodeURIComponent(win.url.split('/').pop() || '');
+            const assetsRaw = execFileSync('gh', ['api', `repos/qiu-yuxiao/clash-mini/releases/tags/${process.env.TAG_NAME}`, '--jq', '.assets[].name'], { encoding: 'utf8' });
+            const assets = assetsRaw.split(/\r?\n/).filter(Boolean);
+            if (!assets.includes(expectedFilename) || !assets.includes('latest.json')) {
+              throw new Error(`Published release ${process.env.TAG_NAME} missing ${expectedFilename} or latest.json`);
+            }
+            console.log('✅ updater/app-update.json verified against published release');
+          EOF
           echo "✅ updater/app-update.json synced from published Release"
 
       - name: Commit and push to dev branch
@@ -447,7 +500,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add updater/app-update.json
-          git commit -m "chore: update app-update.json for v$VERSION [skip ci]" || echo "No changes to commit"
-          git fetch origin dev
-          git pull --rebase --autostash origin dev
-          git push origin HEAD:dev --force-with-lease
+          if git diff --cached --quiet; then
+            echo "No changes to updater/app-update.json"
+          else
+            git commit -m "chore: update app-update.json for v$VERSION [skip ci]"
+            git fetch origin dev
+            git pull --rebase --autostash origin dev
+            git push origin HEAD:dev --force-with-lease
+          fi

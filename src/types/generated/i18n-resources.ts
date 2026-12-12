@@ -218,6 +218,7 @@ export interface TranslationResources {
           core: {
             fetching: string
             title: string
+            tunDisabledHint: string
             updateDone: string
           }
           editProfile: {
@@ -312,6 +313,7 @@ export interface TranslationResources {
         clientUpToDate: string
         copyFailed: string
         coreCheckFailed: string
+        coreUpdateDisabledInTun: string
         coreUpdateFailed: string
         coreUpdateSuccess: string
         coreUpgradeStartFailed: string

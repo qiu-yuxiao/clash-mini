@@ -8,6 +8,13 @@ on:
     paths:
       - 'Cargo.lock'
       - '**/Cargo.toml'
+      - 'deny.toml'
+  push:
+    branches: [dev]
+    paths:
+      - 'Cargo.lock'
+      - '**/Cargo.toml'
+      - 'deny.toml'
 
 permissions:
   contents: read
@@ -36,3 +43,8 @@ jobs:
         uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.WORKFLOW_AUDIT_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Run Cargo Deny
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check bans sources

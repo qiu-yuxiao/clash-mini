@@ -8,7 +8,7 @@
       "importAndStart": "Импортировать и включить",
       "later": "Настроить вручную позже",
       "errEmpty": "Введите или вставьте ссылку на подписку",
-      "errScheme": "Введите URL подписки (http(s)://) или URI узлов (vmess://, vless://, ss://, trojan://, hysteria2:// и др.)",
+      "errScheme": "Введите URL подписки (http(s)://), deep-link (clash://), Clash YAML/sing-box JSON/SIP008 JSON/Base64 или URI узлов (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks)",
       "errImport": "Не удалось импортировать. Проверьте ссылку и повторите попытку",
       "readyTitle": "Подписка готова",
       "imported": "Подписка импортирована и активирована",
@@ -66,7 +66,8 @@
       "core": {
         "title": "Обновление ядра Mihomo",
         "fetching": "Получение...",
-        "updateDone": "Обновление завершено"
+        "updateDone": "Обновление завершено",
+        "tunDisabledHint": "Активен режим TUN/Службы. Ядро обновляется вместе с приложением; отдельное горячее обновление отключено."
       },
       "progress": {
         "coreStarting": "Запуск задачи обновления ядра...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "Переключено на глобальный прокси",
     "switchedToGfwlist": "Переключено в режим GFWList",
     "switchedToAddUrl": "Переключено в режим добавления правил",
-    "profileActivationFailed": "Не удалось активировать профиль после 3 попыток. Проверьте сеть или подписку."
+    "profileActivationFailed": "Не удалось активировать профиль после 3 попыток. Проверьте сеть или подписку.",
+    "coreUpdateDisabledInTun": "В режиме TUN/Службы ядро обновляется вместе с приложением. Переключитесь в режим системного прокси для отдельного обновления ядра."
   }
 }

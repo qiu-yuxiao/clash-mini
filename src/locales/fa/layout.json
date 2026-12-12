@@ -8,7 +8,7 @@
       "importAndStart": "وارد کردن و فعال‌سازی",
       "later": "بعداً به‌صورت دستی تنظیم می‌کنم",
       "errEmpty": "لطفاً لینک اشتراک را وارد یا جای‌گذاری کنید",
-      "errScheme": "نشانی اشتراک (http(s)://) یا URI نودها (vmess://، vless://، ss://، trojan://، hysteria2:// و غیره) را وارد کنید",
+      "errScheme": "نشانی اشتراک (http(s)://)، پیوند عمیق (clash://)، Clash YAML/sing-box JSON/SIP008 JSON/Base64 یا URI گره‌ها (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks) را وارد کنید",
       "errImport": "وارد کردن ناموفق بود. لینک را بررسی و دوباره تلاش کنید",
       "readyTitle": "اشتراک آماده است",
       "imported": "اشتراک با موفقیت وارد و فعال شد",
@@ -66,7 +66,8 @@
       "core": {
         "title": "به‌روزرسانی هسته Mihomo",
         "fetching": "در حال دریافت...",
-        "updateDone": "به‌روزرسانی کامل شد"
+        "updateDone": "به‌روزرسانی کامل شد",
+        "tunDisabledHint": "حالت TUN/سرویس فعال است. هسته همراه با نسخه برنامه به‌روزرسانی می‌شود و ارتقای مستقل غیرفعال است."
       },
       "progress": {
         "coreStarting": "در حال شروع وظیفه ارتقای هسته...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "به پروکسی سراسری تغییر یافت",
     "switchedToGfwlist": "به حالت GFWList تغییر یافت",
     "switchedToAddUrl": "به حالت افزودن قانون تغییر یافت",
-    "profileActivationFailed": "فعال‌سازی پروفایل پس از ۳ بار تلاش ناموفق بود. شبکه یا اشتراک را بررسی کنید."
+    "profileActivationFailed": "فعال‌سازی پروفایل پس از ۳ بار تلاش ناموفق بود. شبکه یا اشتراک را بررسی کنید.",
+    "coreUpdateDisabledInTun": "در حالت TUN/سرویس، هسته همراه با برنامه به‌روزرسانی می‌شود. برای به‌روزرسانی جداگانه هسته به حالت پروکسی سیستم تغییر دهید."
   }
 }

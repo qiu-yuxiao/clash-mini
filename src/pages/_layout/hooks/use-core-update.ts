@@ -15,12 +15,14 @@ interface UseCoreUpdateParams {
   coreVersion: string
   mutateVersion: () => void
   setHelpAnchorEl: (el: HTMLElement | null) => void
+  isTunMode?: boolean
 }
 
 export function useCoreUpdate({
   coreVersion,
   mutateVersion,
   setHelpAnchorEl,
+  isTunMode = false,
 }: UseCoreUpdateParams) {
   const { t } = useTranslation()
   const [coreUpdateOpen, setCoreUpdateOpen] = useState(false)
@@ -62,8 +64,12 @@ export function useCoreUpdate({
   }, [mutateVersion])
 
   const handleCoreCheck = async () => {
-    setCoreCheckLoading(true)
     setHelpAnchorEl(null)
+    if (isTunMode) {
+      showNotice.info('layout.notices.coreUpdateDisabledInTun')
+      return
+    }
+    setCoreCheckLoading(true)
     try {
       const release = await invoke<GithubRelease>('check_core_update')
       if (isSameVersion(coreVersion, release.tag_name)) {
@@ -86,6 +92,10 @@ export function useCoreUpdate({
   }
 
   const handleCoreUpgrade = async () => {
+    if (isTunMode) {
+      showNotice.info('layout.notices.coreUpdateDisabledInTun')
+      return
+    }
     if (
       coreUpdateRelease &&
       isSameVersion(coreVersion, coreUpdateRelease.tag_name)

@@ -329,6 +329,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         primaryBtn3DStyle={primaryBtn3DStyle}
         autoCheckUpdate={autoCheckUpdate}
         onToggleAutoCheckUpdate={onToggleAutoCheckUpdate}
+        isTunMode={Boolean(verge?.enable_tun_mode)}
       />
 
       {/* Language Selector */}

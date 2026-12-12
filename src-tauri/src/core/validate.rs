@@ -313,11 +313,18 @@ impl CoreConfigValidator {
         let app_dir_str = dirs::path_to_str(&app_dir)?;
         logging!(info, Type::Validate, "验证目录: {}", app_dir_str);
 
-        // 使用子进程运行clash验证配置（与 Sidecar / Service 共用同一自定义热更内核校验选择器，BUG-319 / BUG-346）
+        // 使用子进程运行clash验证配置（与 Sidecar / Service 共用同一自定义热更内核校验选择器，BUG-319 / BUG-346；
+        // TUN/服务模式下与 service.rs 对齐，强制使用内置内核以避免校验内核与运行内核分裂）
+        let enable_tun_mode = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
+        let is_service_mode = matches!(
+            *crate::core::manager::CoreManager::global().get_running_mode(),
+            crate::core::manager::RunningMode::Service
+        );
         let cores_dir = app_dir.join("cores");
 
-        let command = if let Some(custom_core_path) =
-            crate::core::core_updater::CoreUpdater::resolve_usable_custom_core(&cores_dir)
+        let command = if should_use_custom_hot_core(enable_tun_mode, is_service_mode)
+            && let Some(custom_core_path) =
+                crate::core::core_updater::CoreUpdater::resolve_usable_custom_core(&cores_dir)
         {
             app_handle
                 .shell()
@@ -535,3 +542,21 @@ pub fn handle_validation_notice(outcome: &ValidationOutcome, target: ValidationN
 }
 
 singleton!(CoreConfigValidator, CORECONFIGVALIDATOR);
+
+/// TUN/服务模式下内核与安装包绑定，仅在非 TUN/非服务模式允许使用 `cores/` 热更新内核做配置校验。
+const fn should_use_custom_hot_core(enable_tun_mode: bool, is_service_mode: bool) -> bool {
+    !(enable_tun_mode || is_service_mode)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_use_custom_hot_core;
+
+    #[test]
+    fn test_should_use_custom_hot_core_matches_service_policy() {
+        assert!(should_use_custom_hot_core(false, false));
+        assert!(!should_use_custom_hot_core(true, false));
+        assert!(!should_use_custom_hot_core(false, true));
+        assert!(!should_use_custom_hot_core(true, true));
+    }
+}

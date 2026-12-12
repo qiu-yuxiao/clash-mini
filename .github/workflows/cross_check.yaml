@@ -2,9 +2,21 @@ name: Cross Platform Cargo Check
 
 on:
   workflow_dispatch:
-#   pull_request:
-#   push:
-# branches: [main, dev]
+  pull_request:
+    paths:
+      - 'src-tauri/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/cross_check.yaml'
+  push:
+    branches: [dev]
+    paths:
+      - 'src-tauri/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/cross_check.yaml'
 
 permissions:
   contents: read
@@ -47,17 +59,22 @@ jobs:
           run_install: false
 
       - name: Pnpm install and check
+        shell: bash
         run: |
           pnpm install --frozen-lockfile
           pnpm run prebuild ${{ matrix.target }}
+          mkdir -p dist
+          if [ ! -f dist/index.html ]; then
+            echo '<!doctype html><html></html>' > dist/index.html
+          fi
 
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            . -> target
           save-if: false
 
       - name: Cargo Check (deny warnings)
-        working-directory: src-tauri
         run: |
           cargo check --target ${{ matrix.target }} --workspace --all-features

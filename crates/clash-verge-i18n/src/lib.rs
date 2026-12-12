@@ -1,3 +1,7 @@
+//! 语言码解析与本地化回退工具 crate。
+//! 注：`crates/clash-verge-i18n/locales/*.yml` 仅作为 `rust-i18n::available_locales!()` 的编译期语言清单占位文件，
+//! 全部真实界面翻译词条统一维护在前端 `src/locales/`。
+
 use rust_i18n::i18n;
 use std::borrow::Cow;
 use std::sync::LazyLock;

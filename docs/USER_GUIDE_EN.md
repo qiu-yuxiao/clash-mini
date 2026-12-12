@@ -15,7 +15,7 @@ Clash Mini prioritizes **connection continuity**: once a working exit node is ac
 
 ## Key Shortcuts & Features
 - **`F1`**: Benchmark all nodes and select the fastest working node.
-- **`F4`**: Benchmark only the nodes matching your current filter box (e.g. `JP|SG -x2`) and select within that subset.
+- **`F4`**: Re-test and refresh latency only for nodes matching your current filter box (e.g. `JP|SG -x2`) without switching the active node or dropping existing connections.
 - **Auto-Update Check**: Enabled by default (`auto_check_update: true`) on startup (15s delay, 24h throttle); toggleable anytime inside the `?` Help menu.
 - **Silent Start**: Opt-in and disabled by default (`enable_silent_start: false`); can be enabled in Basic Settings to launch directly to the tray when a profile exists.
 - **Path Control (Right-Click Routing)**: Expand the window wider than `285px` (or maximize), open **Settings**, and right-click any domain/connection in **Path Control** to create top-priority `DIRECT`/`PROXY`/`REJECT` rules in global `Merge.yaml`.

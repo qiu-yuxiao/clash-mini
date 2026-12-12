@@ -99,6 +99,17 @@ pub fn sanitize_untrusted_subscription(config: &Mapping) -> Mapping {
     sanitized
 }
 
+/// 按配置来源执行入口过滤：远端订阅采用严格顶层白名单，本地 profile 保留 `hosts` 等非高危键但仍剥离高危运行时键。
+pub fn sanitize_profile_by_source(config: &Mapping, is_remote: bool) -> Mapping {
+    if is_remote {
+        sanitize_untrusted_subscription(config)
+    } else {
+        let mut normalized = use_lowercase(config);
+        strip_dangerous_runtime_keys(&mut normalized);
+        normalized
+    }
+}
+
 /// 在配置生成末端再次剥离任意高危运行键，并将残留 `mode: script` 强制收敛为 `rule`（P0-1c）
 pub fn strip_dangerous_runtime_keys(config: &mut Mapping) {
     let dangerous: HashSet<&str> = DANGEROUS_RUNTIME_KEYS.into_iter().collect();

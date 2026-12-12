@@ -1,0 +1,93 @@
+name: Rust Unit Tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src-tauri/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'tests/contracts/**'
+      - 'scripts/prebuild.mjs'
+      - '.github/workflows/rust-test.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'src-tauri/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'tests/contracts/**'
+      - 'scripts/prebuild.mjs'
+      - '.github/workflows/rust-test.yml'
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: 0
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+
+concurrency:
+  group: '${{ github.workflow }} - ${{ github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  rust-test:
+    name: Cargo Test (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust Stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.95.0'
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24.16.0'
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          run_install: false
+
+      - name: Pnpm Cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.pnpm-store
+          key: 'pnpm-shared-stable-windows-x64-${{ hashFiles(''pnpm-lock.yaml'') }}'
+          restore-keys: |
+            pnpm-shared-stable-windows-x64-
+
+      - name: Prepare prebuild resources and dist stub
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run prebuild x86_64-pc-windows-msvc
+          mkdir -p dist
+          if [ ! -f dist/index.html ]; then
+            echo '<!doctype html><html></html>' > dist/index.html
+          fi
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+          prefix-key: 'v1-rust'
+          key: 'rust-shared-stable-windows-x64'
+          workspaces: |
+            . -> target
+          cache-all-crates: true
+          cache-workspace-crates: true
+
+      - name: Run Rust Unit Tests
+        env:
+          CLASH_MINI_TEST_LINK: '1'
+        run: cargo test --lib --workspace

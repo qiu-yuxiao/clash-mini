@@ -45,6 +45,7 @@ interface LayoutDialogsProps {
   coreUpgradeProgress: number
   coreUpgradeMessage: string
   handleCoreUpgrade: () => void
+  isTunMode?: boolean
 
   // Logs View Dialog
   logsOpen: boolean
@@ -91,6 +92,7 @@ export const LayoutDialogs: React.FC<LayoutDialogsProps> = ({
   coreUpgradeProgress,
   coreUpgradeMessage,
   handleCoreUpgrade,
+  isTunMode = false,
 
   logsOpen,
   setLogsOpen,
@@ -131,6 +133,7 @@ export const LayoutDialogs: React.FC<LayoutDialogsProps> = ({
       coreUpgradeProgress={coreUpgradeProgress}
       coreUpgradeMessage={coreUpgradeMessage}
       handleCoreUpgrade={handleCoreUpgrade}
+      isTunMode={isTunMode}
     />
     <LogsDialog open={logsOpen} onClose={() => setLogsOpen(false)} />
     <DeleteProfileDialog

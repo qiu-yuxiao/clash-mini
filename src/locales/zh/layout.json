@@ -8,7 +8,7 @@
       "importAndStart": "立即导入并开启",
       "later": "稍后手动配置",
       "errEmpty": "请输入或粘贴订阅链接",
-      "errScheme": "请输入订阅链接（http(s)://）或单/多行节点 URI（vmess://、vless://、ss://、trojan://、hysteria2:// 等）",
+      "errScheme": "请输入订阅链接（http(s)://）、深链（clash://）、Clash YAML/sing-box JSON/SIP008 JSON/Base64，或单/多行节点 URI（vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks）",
       "errImport": "订阅导入失败，请检查链接是否有效后重试",
       "readyTitle": "订阅已就绪",
       "imported": "订阅配置已成功导入并激活",
@@ -66,7 +66,8 @@
       "core": {
         "title": "Mihomo 内核更新",
         "fetching": "获取中...",
-        "updateDone": "更新完成"
+        "updateDone": "更新完成",
+        "tunDisabledHint": "当前处于 TUN/服务模式，内核随客户端版本统一更新，暂不支持独立热升级。"
       },
       "progress": {
         "coreStarting": "正在启动内核升级任务...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "已切换至全局代理",
     "switchedToGfwlist": "已切换至 GFWList 模式",
     "switchedToAddUrl": "已切换至添加规则模式",
-    "profileActivationFailed": "订阅激活连续重试 3 次失败，请检查网络或订阅内容后重试。"
+    "profileActivationFailed": "订阅激活连续重试 3 次失败，请检查网络或订阅内容后重试。",
+    "coreUpdateDisabledInTun": "TUN/服务模式下内核随客户端版本统一更新，如需单独更新内核请先切换至系统代理模式"
   }
 }

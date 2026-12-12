@@ -34,6 +34,7 @@ interface CoreUpdateDialogProps {
   coreUpgradeProgress: number
   coreUpgradeMessage: string
   handleCoreUpgrade: () => void
+  isTunMode?: boolean
 }
 
 export const CoreUpdateDialog: React.FC<CoreUpdateDialogProps> = ({
@@ -45,6 +46,7 @@ export const CoreUpdateDialog: React.FC<CoreUpdateDialogProps> = ({
   coreUpgradeProgress,
   coreUpgradeMessage,
   handleCoreUpgrade,
+  isTunMode = false,
 }) => {
   const theme = useTheme()
   const { t } = useTranslation()
@@ -125,6 +127,21 @@ export const CoreUpdateDialog: React.FC<CoreUpdateDialogProps> = ({
           </Typography>
         </Box>
 
+        {isTunMode && (
+          <Typography
+            variant="body2"
+            sx={{
+              mt: 1.25,
+              fontSize: '12px',
+              color: tokens.secondaryText,
+              fontFamily: 'var(--control-font-family)',
+              wordBreak: 'break-word',
+            }}
+          >
+            {t('layout.components.dialogs.core.tunDisabledHint')}
+          </Typography>
+        )}
+
         {coreUpgradeStatus !== 'idle' && (
           <Box sx={{ width: '100%', mt: 1.5 }}>
             <Box
@@ -167,6 +184,7 @@ export const CoreUpdateDialog: React.FC<CoreUpdateDialogProps> = ({
           fullWidth
           onClick={handleCoreUpgrade}
           disabled={
+            isTunMode ||
             coreUpgradeStatus === 'checking' ||
             coreUpgradeStatus === 'downloading' ||
             coreUpgradeStatus === 'extracting' ||

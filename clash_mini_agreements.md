@@ -239,7 +239,7 @@ Clash Mini 是一款聚焦轻量、低内存、高连续性与 3D 拟物美学�
 
 ### 3.3 端口冲突自适应探测与固定控制密钥契约
 
-内核 Controller 默认监听 `127.0.0.1:9098`，默认控制密钥**有意固定为 `adapted-by-qiu-yuxiao`**（维持现状，不做随机化）：① 常规控制面与状态查询 100% 走本地命名管道 `\\.\pipe\mini-mihomo`；② 固定私钥用于在端口被占或跨重启探测时带密钥平滑鉴权复用既有关联实例，被第三方进程占用时则自动扫描顺位空闲端口动态迁移绑定。
+内核 Controller 默认监听 `127.0.0.1:9098`，默认控制密钥**有意固定为 `adapted-by-qiu-yuxiao`**（维持现状，不做随机化）：① 常规控制面与状态查询 100% 走本地命名管道 `\\.\pipe\mini-mihomo`；② 固定私钥用于在端口被占或跨重启探测时带密钥平滑鉴权复用既有关联实例，被第三方进程占用时则自动扫描顺位空闲端口动态迁移绑定；③ `external-controller-cors` 默认关闭 `allow-private-network`（`false`）并将 `allow-origins` 仅收敛至本地 `tauri://localhost`/`http://tauri.localhost`（dev 模式附加 `http://localhost:3000`），移除第三方公网 WebUI 源，存量配置经 `clash.yaml` `v2→v3` 迁移同步收紧。
 
 ### 3.4 Geodata 与 GFWList 资源随包策略与按需加载
 
@@ -254,7 +254,7 @@ Clash Mini 是一款聚焦轻量、低内存、高连续性与 3D 拟物美学�
 
 - **三级网络降级链与源地址锁定**：访问 GitHub 查询与下载严格按 `127.0.0.1:10801 → 系统代理 → 直连 (Direct)` 自动降级，超时锁定为单次建连 `10s`、分块读取 `20s`、整包 `300s`（同版本号前置短路）；下载与校验和 URL 强制锁定 `https://github.com/MetaCubeX/mihomo/releases/download/` 官方路径，下载压缩包体积上限 `MAX_CORE_ARCHIVE_BYTES = 100 MiB` 并核对声明 `asset.size`。
 - **SHA-256 强制校验（Fail-Closed）与原子替换**：优先提取 GitHub Release API `asset.digest`（`sha256:...`），缺失时回退拉取校验和文件；**无有效官方 SHA-256 摘要或哈希不匹配一律拒绝升级**（不执行 `stop_core()` 与文件替换）。随后经 `copy_with_max_bytes` 以 `MAX_CORE_EXTRACTED_BYTES = 150 MiB` 上限流式解压至 `.staging`，经 `inspect_mihomo_pe_binary` 校验文件尺寸（`>= 5 MB`）、DOS `MZ`、`e_lfanew`、PE32+ AMD64 头（`Machine=0x8664`、`Magic=0x020B`）与节表（区分 `Corrupted` 与 `IoUnavailable`）；替换前停核并经 `wait_for_mini_cores_exit` 确认旧内核释放锁后原子覆盖。
-- **运行核名称运行时白名单**：`IVerge::normalize_valid_clash_core` / `get_valid_clash_core` 与 `patch_config` 在运行期强制将 `clash_core` 收敛至 `VALID_CLASH_CORES`（仅 `"mini-mihomo"`），杜绝经 IPC 改写后污染 `LocalSystem` 服务路径。
+- **运行核名称运行时白名单与 TUN/服务模式热升级一致性**：`IVerge::normalize_valid_clash_core` / `get_valid_clash_core` 与 `patch_config` 在运行期强制将 `clash_core` 收敛至 `VALID_CLASH_CORES`（仅 `"mini-mihomo"`），杜绝经 IPC 改写后污染 `LocalSystem` 服务路径；当 `enable_tun_mode == true` 或 `RunningMode::Service` 时，服务内核强制锁定安装包同级内置内核，前后端同步禁止独立热升级并提示随客户端版本统一更新（`validate.rs` 在 TUN/服务模式下亦锁定使用内置内核，消除校核与运行核分裂）。
 
 ### 3.7 TUN 模式下 IPv6 流量全量接管（防泄漏铁律）
 
@@ -432,24 +432,24 @@ Clash Mini 是一款聚焦轻量、低内存、高连续性与 3D 拟物美学�
 ```powershell
 .\scripts\release.ps1 <version>
 ```
-自动完成：`github_token.txt` 注入 `$env:GH_TOKEN` → 检查 `dev` 分支干净及本地提交已推送 → 调用 `scripts/bump_version.py` 递增 4 处版本号（发版核对清单：常规迭代保持 `SUBSCRIPTION_COMPAT_USER_AGENT` 不变，内核大升级同步审视）→ 提交 Tag 触发 CI → 每 3 分钟轮询监控 → 自动拉取最新 `Clash.Mini_<version>_x64-setup.exe` 至 `portable_test/` 并校验完整性。
+自动完成：校验仓库根目录无明文凭据残留并按 `$env:GH_TOKEN` / `gh auth` / `%APPDATA%\clash-mini-release\github_token.txt` 顺序加载认证 → 检查 `dev` 分支干净及本地提交已推送 → 调用 `scripts/bump_version.py` 递增 3 处版本号（发版核对清单：常规迭代保持 `SUBSCRIPTION_COMPAT_USER_AGENT` 不变，内核大升级同步审视）→ 提交 Tag 触发 CI → 每 3 分钟轮询监控 → 自动拉取最新 `Clash.Mini_<version>_x64-setup.exe` 至 `portable_test/` 并校验完整性。
 
 ### 8.3 令牌安全与代理环境防护红线
 
 > [!CAUTION]
-> 1. **令牌零暴露**：Token 仅从 `github_token.txt` 读取并经 `$env:GH_TOKEN` 隐式传入 `gh`，严禁打印、落盘或硬编码明文。
+> 1. **令牌与签名密钥零入库**：`github_token.txt`、`tauri-key`、`tauri-key.pub` 严禁存放于仓库工作目录，统一迁至 `%APPDATA%\clash-mini-release\` 或离线冷备；Token 仅经 `$env:GH_TOKEN` / `gh auth` 隐式传入 `gh`，严禁打印、落盘仓库或硬编码明文，并由 `.husky/pre-commit` 拦截暂存含凭据/私钥内容的提交。
 > 2. **宿主机代理生命线保护**：测试与发布脚本严禁强杀、重启或探测宿主机正在运行的代理进程与服务（`clash-mini`、`clash_verge_service`、`mini-mihomo`、`verge-mihomo`、`clash-verge`）及其端口（`10801`–`10803`、`9098`、`33335`、`33336`）和命名管道（`\\.\pipe\mini-mihomo`）。
 
 ### 8.4 CI 四阶段原子发布流水线架构
 
-`release.yml` 采用以 GitHub Release `Draft → Published` 状态机为原子屏障的四阶段流水线：
+`release.yml` 采用以 GitHub Release `Draft → Published` 状态机为原子屏障的四阶段流水线（`build` 打包前先跑 `cargo test --lib --workspace`；日常 `dev`/`pull_request` 由 `rust-test.yml`/`cross_check.yaml`/`lint-clippy.yml`/`rustfmt.yml`/`frontend-check.yml`/`cargo-audit.yml` 覆盖 `RUSTFLAGS='-D warnings'`、`cargo deny check bans sources` 与全量单测）：
 ```mermaid
 flowchart LR
-  V[1. validate 校验] --> B[2. build 云端编译]
-  B --> P[3. publish 上传 latest.json 并公开]
-  P --> U[4. update_dev 回写 app-update.json]
+  V[1. validate 校验] --> B[2. build 单测+云端编译]
+  B --> P[3. publish 校验并上传 latest.json 且公开]
+  P --> U[4. update_dev 校验并回写 app-update.json]
 ```
-`validate` 校验一致性 → `build` 编译签名打包并上传 Draft Release → `publish` 生成包含最终签名、字节数与 `Changelog.md` 说明的 `latest.json` 上传至 Draft Release 后一次性切换 `draft=false` 正式公开（确保客户端更新端点 `/releases/latest/download/latest.json` 与安装包原子同步可见，零编译期误报窗口）→ `update_dev` 从已公开 Release 下载 `latest.json` 同步回写 `origin/dev::updater/app-update.json` 以兼容存量 `<= v3.6.8` 旧版本客户端平滑升级。
+`validate` 校验一致性 → `build` 运行 Rust 单测并编译签名打包上传 Draft Release → `publish` 生成并严格断言 `latest.json`（`version`/`signature`/`size`/`url` 与 Draft 资产一致）上传后一次性切换 `draft=false` 正式公开 → `update_dev` 拉取已公开 `latest.json` 核验字节及发布资产一致性后同步回写 `origin/dev::updater/app-update.json` 以兼容存量 `<= v3.6.8` 旧版本客户端平滑升级。
 
 ### 8.5 本地制品验收、客户端升级双轨回退与原子更新端点
 
@@ -459,7 +459,7 @@ flowchart LR
 
 - `verge.yaml`、`profiles.yaml`、`clash.yaml` 顶层维护 `config_version: u32`（缺失视为 `v1`），纯函数逐级前向迁移，遇到更高未知版本只告警不降级写回；发生真实迁移前必须备份 `<文件名>.bak.v<from>`，备份失败中止迁移。
 - `CURRENT_VERGE_CONFIG_VERSION = 4`：`v3→v4` 将存量用户的 `auto_check_update` 默认切换为 `Some(true)`（新装默认值同步为 `true`，客户端启动延迟 15 秒执行一次 24h 节流静默检查并记住用户忽略版本，可在「设置 → ? 帮助菜单」开关）；升级到 v4 后若用户手动关闭，后续启动不再强制改回。
-- `CURRENT_CLASH_CONFIG_VERSION = 2`：在 `template()` 合并之前调用 `migrate::detect_config_version(&map)`，自动将 `tun.stack: "system"` 归一化为 `"gvisor"`；`enhance::merge_default_config` 必须从运行时 YAML 中剥离 `config_version`。
+- `CURRENT_CLASH_CONFIG_VERSION = 3`：在 `template()` 合并之前调用 `migrate::detect_config_version(&map)`，自动完成 `v1→v2`（`tun.stack: "system" -> "gvisor"`）与 `v2→v3`（收敛 `external-controller-cors` 关闭 `allow-private-network` 并剔除公网 WebUI 源）；`enhance::merge_default_config` 必须从运行时 YAML 中剥离 `config_version`。
 
 ### 8.7 可诊断性：日志保留与诊断包
 
@@ -483,9 +483,9 @@ flowchart LR
 ### 8.11 安全边界、防劫持与供应链完整性铁律
 
 - **单实例控制面与深链导入确认**：[server.rs](src-tauri/src/utils/server.rs) `/commands/scheme` 与 `/commands/visible` 仅接受 `POST` 且强制校验 `Host: 127.0.0.1:<port>`、`X-Clash-Mini-IPC: 1`，并禁止携带 `Origin`/`Referer`/`Sec-Fetch-Site`/`Sec-Fetch-Mode` 跨站请求头；`/commands/pac` 仅接受本机 `Host`。[scheme.rs](src-tauri/src/utils/resolve/scheme.rs) 导入远端订阅前必须弹出置顶 Win32 原生确认框展示来源主机名、脱敏 URL 与生效说明（覆盖/追加）。
-- **订阅与运行期配置沙箱**：[enhance/field.rs](src-tauri/src/enhance/field.rs) 与 [agreements.rs](src-tauri/src/enhance/agreements.rs) 对外部订阅强制执行顶层键白名单，拦截 `type: file` provider 并将其 `path` 锁定在 `./proxy_providers/` 与 `./ruleset/` 子目录内；`enhance()` 末尾剥离 `authentication`/`skip-auth-prefixes`/`profile.store-selected` 等高危键并无条件将 `mode: script` 降回 `rule`；[verge.rs](src-tauri/src/config/verge.rs) 禁止通过 `patch_config` 写入 `startup_script`；[prfitem](src-tauri/src/config/prfitem/mod.rs)/[profiles.rs](src-tauri/src/config/profiles.rs) 永久禁止持久化 `danger_accept_invalid_certs`；YAML 解析强制别名展开预算上限（`MAX_YAML_ALIAS_REFS = 2000`）。
+- **订阅与运行期配置沙箱**：[enhance/field.rs](src-tauri/src/enhance/field.rs)、[enhance/mod.rs](src-tauri/src/enhance/mod.rs) 与 [agreements.rs](src-tauri/src/enhance/agreements.rs) 按来源区分 `sanitize_profile_by_source`——远端订阅强制执行顶层键白名单，本地 `type: local` 配置保留 `hosts` 等非高危键但同样受高危运行时键剥离与单组拓扑约束；拦截 `type: file` provider 并将其 `path` 锁定在 `./proxy_providers/` 与 `./ruleset/` 子目录内；`enhance()` 末尾剥离 `authentication`/`skip-auth-prefixes`/`profile.store-selected` 等高危键并无条件将 `mode: script` 降回 `rule`；[verge.rs](src-tauri/src/config/verge.rs) 禁止通过 `patch_config` 写入 `startup_script`；[prfitem](src-tauri/src/config/prfitem/mod.rs)/[profiles.rs](src-tauri/src/config/profiles.rs) 永久禁止持久化 `danger_accept_invalid_certs`；YAML 解析强制别名展开预算上限（`MAX_YAML_ALIAS_REFS = 2000`）。
 - **服务提权边界、内核升级与文件暴露收敛**：[service.rs](src-tauri/src/core/service.rs) 仅允许 `LocalSystem` 服务执行应用安装目录下与 `current_exe()` 同级的只读核心二进制，[pe_verify.rs](src-tauri/src/core/core_updater/pe_verify.rs) 拒绝自定义内核路径上的重解析点/符号链接；[core_updater](src-tauri/src/core/core_updater/mod.rs) 升级命令仅接受可选 `expected_tag`，使用 30 分钟已核验 Release 缓存与标签一致/防降级校验，绝不信任 IPC 传入下载 URL 或摘要；[tauri.conf.json](src-tauri/tauri.conf.json) 关闭 `assetProtocol`（同步移除 `protocol-asset` feature）并收窄 `csp`；[cmd/app.rs](src-tauri/src/cmd/app.rs) `show_in_folder` 经 canonicalize 限制仅允许打开 `app_home_dir()`/`app_logs_dir()`/`app_resources_dir()` 内部路径；[resolve/mod.rs](src-tauri/src/utils/resolve/mod.rs) 启动失败时若检测到 OS 系统代理/PAC 仍指向本程序失效混合/PAC 端口，自动清理恢复用户网络。
-- **前端写路径与供应链发布规范**：[cmd/profile.rs](src-tauri/src/cmd/profile.rs) `read_profile_file` 区分 `PROFILE_FILE_NOT_FOUND` 与其它异常，[quick-routing.ts](src/utils/quick-routing.ts) 仅在文件确实缺失时初始化空对象并移除 `enhanceProfiles()` 误兜底；`use-verge`/`use-clash`/`use-profiles` 全部改用模块级异步串行队列（`createSerialQueue`），端口范围统一 `[1000, 65535]` 并先写内核后写 verge。[prebuild.mjs](scripts/prebuild.mjs) 锁定 `mihomo v1.19.33`/`clash-verge-service-ipc v2.3.3`/`enableLoopback.exe` 官方 Release SHA-256 摘要；[bump_version.py](scripts/bump_version.py)/[verify.py](verify.py)/[release.ps1](scripts/release.ps1) 以 `package.json`/`tauri.conf.json`/`Cargo.toml` 3 文件作为发布前版本真源（严禁 `--no-verify` 或关闭 `http.sslVerify`）；工作区禁止保留 `SF-Pro.ttf`。
+- **前端写路径与供应链发布规范**：[cmd/profile.rs](src-tauri/src/cmd/profile.rs) `read_profile_file` 区分 `PROFILE_FILE_NOT_FOUND` 与其它异常，[quick-routing.ts](src/utils/quick-routing.ts) 仅在文件确实缺失时初始化空对象并移除 `enhanceProfiles()` 误兜底；`use-verge`/`use-clash`/`use-profiles` 全部改用模块级异步串行队列（`createSerialQueue`），端口范围统一 `[1000, 65535]` 并先写内核后写 verge。[prebuild.mjs](scripts/prebuild.mjs) 锁定 `mihomo v1.19.33`/`clash-verge-service-ipc v2.3.3`/`enableLoopback.exe` 官方 Release SHA-256 摘要，并对 `Country.mmdb`（MaxMind DB 魔数+体积）/ `geosite.dat`（体积）做下载校验与离线缓存兜底；[bump_version.py](scripts/bump_version.py)/[verify.py](verify.py)/[release.ps1](scripts/release.ps1) 以 `package.json`/`tauri.conf.json`/`Cargo.toml` 3 文件作为发布前版本真源（严禁 `--no-verify` 或关闭 `http.sslVerify`），`verify.py` 强制校核文档协议数、F4 语义、发布凭据规范与 Renovate 自动合并禁用；工作区禁止保留 `SF-Pro.ttf`。
 
 ---
 

@@ -54,6 +54,7 @@ interface HelpMenuButtonProps {
   primaryBtn3DStyle: SxProps<Theme>
   autoCheckUpdate: boolean
   onToggleAutoCheckUpdate: (enabled: boolean) => void
+  isTunMode?: boolean
 }
 
 export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
@@ -71,6 +72,7 @@ export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
   primaryBtn3DStyle,
   autoCheckUpdate,
   onToggleAutoCheckUpdate,
+  isTunMode = false,
 }) => {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -290,7 +292,15 @@ export const HelpMenuButton: React.FC<HelpMenuButtonProps> = ({
             <MenuItem
               onClick={handleCoreCheck}
               disabled={coreCheckLoading}
-              sx={menuItemSx}
+              title={
+                isTunMode
+                  ? t('layout.notices.coreUpdateDisabledInTun')
+                  : undefined
+              }
+              sx={{
+                ...menuItemSx,
+                ...(isTunMode ? { opacity: 0.65 } : {}),
+              }}
             >
               ⚙️ {t('layout.components.helpMenu.checkCoreUpdate')}{' '}
               {coreVersion ? `(${formatCoreVersion(coreVersion)})` : ''}

@@ -40,7 +40,7 @@ pub const CURRENT_VERGE_CONFIG_VERSION: u32 = 4;
 pub const CURRENT_PROFILES_CONFIG_VERSION: u32 = 1;
 
 /// `clash.yaml` 当前配置版本。
-pub const CURRENT_CLASH_CONFIG_VERSION: u32 = 2;
+pub const CURRENT_CLASH_CONFIG_VERSION: u32 = 3;
 
 /// 读取配置 Mapping 中的 `config_version`；缺失视为 v1（历史版本）。
 ///
@@ -206,6 +206,7 @@ pub fn migrate_clash(map: &mut serde_yaml_ng::Mapping, from_version: u32) -> u32
     while version < CURRENT_CLASH_CONFIG_VERSION {
         match version {
             1 => migrate_clash_v1_to_v2(map),
+            2 => migrate_clash_v2_to_v3(map),
             other => {
                 logging!(
                     warn,
@@ -234,6 +235,39 @@ fn migrate_clash_v1_to_v2(map: &mut serde_yaml_ng::Mapping) {
             crate::constants::tun::DEFAULT_STACK
         );
     }
+}
+
+/// v2 → v3：收紧 `external-controller-cors`，关闭 `allow-private-network` 并移除历史公网 WebUI 源。
+fn migrate_clash_v2_to_v3(map: &mut serde_yaml_ng::Mapping) {
+    const LEGACY_PUBLIC_WEBUI_ORIGINS: [&str; 3] = [
+        "https://yacd.metacubex.one",
+        "https://metacubex.github.io",
+        "https://board.zash.run.place",
+    ];
+    let Some(cors) = map.get_mut("external-controller-cors").and_then(|v| v.as_mapping_mut()) else {
+        return;
+    };
+
+    cors.insert("allow-private-network".into(), false.into());
+    if let Some(origins) = cors.get_mut("allow-origins").and_then(|v| v.as_sequence_mut()) {
+        origins.retain(|val| {
+            val.as_str().is_none_or(|s| {
+                let trimmed = s.trim();
+                !LEGACY_PUBLIC_WEBUI_ORIGINS
+                    .iter()
+                    .any(|legacy| trimmed.eq_ignore_ascii_case(legacy))
+            })
+        });
+        if origins.is_empty() {
+            origins.push("tauri://localhost".into());
+            origins.push("http://tauri.localhost".into());
+        }
+    }
+    logging!(
+        info,
+        Type::Config,
+        "配置迁移 v2→v3：已收敛 clash.yaml external-controller-cors（关闭 allow-private-network 并移除公网 WebUI 源）"
+    );
 }
 
 #[cfg(test)]
@@ -446,6 +480,55 @@ mod tests {
         assert_eq!(
             tun_res.get("stack").and_then(|s| s.as_str()),
             Some(crate::constants::tun::DEFAULT_STACK)
+        );
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn v2_to_v3_tightens_external_controller_cors_and_keeps_secret() {
+        let mut map = serde_yaml_ng::Mapping::new();
+        map.insert("secret".into(), "adapted-by-qiu-yuxiao".into());
+        let mut cors = serde_yaml_ng::Mapping::new();
+        cors.insert("allow-private-network".into(), true.into());
+        cors.insert(
+            "allow-origins".into(),
+            vec![
+                "tauri://localhost",
+                "http://tauri.localhost",
+                "https://yacd.metacubex.one",
+                "https://metacubex.github.io",
+                "https://board.zash.run.place",
+                "http://127.0.0.1:8080",
+            ]
+            .into(),
+        );
+        map.insert("external-controller-cors".into(), cors.into());
+
+        let v = migrate_clash(&mut map, 2);
+        assert_eq!(v, CURRENT_CLASH_CONFIG_VERSION);
+        assert_eq!(
+            map.get("secret").and_then(|s| s.as_str()),
+            Some("adapted-by-qiu-yuxiao")
+        );
+
+        let cors_res = map
+            .get("external-controller-cors")
+            .and_then(|c| c.as_mapping())
+            .unwrap();
+        assert_eq!(
+            cors_res.get("allow-private-network").and_then(|b| b.as_bool()),
+            Some(false)
+        );
+        let origins: Vec<&str> = cors_res
+            .get("allow-origins")
+            .and_then(|o| o.as_sequence())
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(
+            origins,
+            vec!["tauri://localhost", "http://tauri.localhost", "http://127.0.0.1:8080"]
         );
     }
 }

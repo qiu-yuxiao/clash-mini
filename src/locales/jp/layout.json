@@ -8,7 +8,7 @@
       "importAndStart": "インポートして有効化",
       "later": "後で手動設定",
       "errEmpty": "サブスクリプションのリンクを入力または貼り付けてください",
-      "errScheme": "サブスクリプションURL（http(s)://）またはノードURI（vmess://、vless://、ss://、trojan://、hysteria2:// など）を入力してください",
+      "errScheme": "購読URL (http(s)://)、ディープリンク (clash://)、Clash YAML/sing-box JSON/SIP008 JSON/Base64、またはノードURI (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks) を入力してください",
       "errImport": "インポートに失敗しました。リンクを確認して再試行してください",
       "readyTitle": "準備完了",
       "imported": "サブスクリプションをインポートして有効化しました",
@@ -66,7 +66,8 @@
       "core": {
         "title": "Mihomo コアの更新",
         "fetching": "取得中...",
-        "updateDone": "更新が完了しました"
+        "updateDone": "更新が完了しました",
+        "tunDisabledHint": "TUN/サービスモードが有効なため、コアはアプリ本体と同時に更新されます（単独ホットアップグレードは無効）。"
       },
       "progress": {
         "coreStarting": "コアのアップグレードタスクを開始しています...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "グローバルプロキシに切り替えました",
     "switchedToGfwlist": "GFWList モードに切り替えました",
     "switchedToAddUrl": "ルール追加モードに切り替えました",
-    "profileActivationFailed": "プロファイルの有効化に3回連続で失敗しました。ネットワークや購読内容をご確認ください。"
+    "profileActivationFailed": "プロファイルの有効化に3回連続で失敗しました。ネットワークや購読内容をご確認ください。",
+    "coreUpdateDisabledInTun": "TUN/サービスモードではコアはアプリ本体と同時に更新されます。コアを個別に更新するにはシステムプロキシモードへ切り替えてください。"
   }
 }

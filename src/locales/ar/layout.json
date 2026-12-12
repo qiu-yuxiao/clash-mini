@@ -8,7 +8,7 @@
       "importAndStart": "استيراد وتشغيل",
       "later": "الإعداد يدويًا لاحقًا",
       "errEmpty": "يرجى إدخال أو لصق رابط الاشتراك",
-      "errScheme": "أدخل رابط اشتراك (http(s)://) أو عناوين URI للعقد (vmess://، vless://، ss://، trojan://، hysteria2://، إلخ)",
+      "errScheme": "أدخل رابط اشتراك (http(s)://) أو رابطاً عميقاً (clash://) أو Clash YAML/sing-box JSON/SIP008 JSON/Base64 أو روابط عقد (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks)",
       "errImport": "فشل الاستيراد. تحقق من الرابط وأعد المحاولة",
       "readyTitle": "الاشتراك جاهز",
       "imported": "تم استيراد الاشتراك وتنشيطه",
@@ -66,7 +66,8 @@
       "core": {
         "title": "تحديث نواة Mihomo",
         "fetching": "جارٍ الجلب...",
-        "updateDone": "اكتمل التحديث"
+        "updateDone": "اكتمل التحديث",
+        "tunDisabledHint": "وضع TUN/الخدمة نشط. يتم تحديث النواة مع إصدار التطبيق ولا تتوفر الترقية السريعة المنفصلة."
       },
       "progress": {
         "coreStarting": "جارٍ بدء مهمة ترقية النواة...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "تم التبديل إلى الوكيل العام",
     "switchedToGfwlist": "تم التبديل إلى وضع GFWList",
     "switchedToAddUrl": "تم التبديل إلى وضع إضافة قاعدة",
-    "profileActivationFailed": "فشل تفعيل الاشتراك بعد 3 محاولات. يرجى التحقق من الشبكة أو الاشتراك."
+    "profileActivationFailed": "فشل تفعيل الاشتراك بعد 3 محاولات. يرجى التحقق من الشبكة أو الاشتراك.",
+    "coreUpdateDisabledInTun": "في وضع TUN/الخدمة يتم تحديث النواة مع إصدار التطبيق. انتقل إلى وضع وكيل النظام لتحديث النواة بشكل منفصل."
   }
 }

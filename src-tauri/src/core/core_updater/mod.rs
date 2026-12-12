@@ -65,6 +65,26 @@ fn emit_core_upgrade_progress(app_handle: &AppHandle, payload: CoreUpgradeProgre
 pub struct CoreUpdater;
 
 impl CoreUpdater {
+    pub fn ensure_hot_upgrade_allowed(enable_tun_mode: bool, is_service_mode: bool) -> Result<()> {
+        if enable_tun_mode || is_service_mode {
+            bail!("TUN/服务模式下内核随客户端版本统一更新，不支持独立热升级；如需单独更新内核，请先切换回系统代理模式");
+        }
+        Ok(())
+    }
+
+    pub async fn ensure_hot_upgrade_allowed_now() -> Result<()> {
+        let enable_tun_mode = crate::config::Config::verge()
+            .await
+            .latest_arc()
+            .enable_tun_mode
+            .unwrap_or(false);
+        let is_service_mode = matches!(
+            *CoreManager::global().get_running_mode(),
+            crate::core::manager::RunningMode::Service
+        );
+        Self::ensure_hot_upgrade_allowed(enable_tun_mode, is_service_mode)
+    }
+
     pub fn emit_upgrade_error(app_handle: &AppHandle, message: &str) {
         emit_core_upgrade_progress(
             app_handle,
@@ -392,6 +412,11 @@ impl CoreUpdater {
         };
 
         emit_progress("checking", 5, "正在检测适合您系统架构的内核包...");
+
+        if let Err(e) = Self::ensure_hot_upgrade_allowed_now().await {
+            emit_progress("error", 0, &e.to_string());
+            return Err(e);
+        }
 
         // 识别平台架构及匹配文件名
         // 仅支持 Windows x64（见平台支持范围），内核包名固定，无需再按平台分支

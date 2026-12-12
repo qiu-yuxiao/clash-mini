@@ -9,7 +9,7 @@
 #   4. Download setup.exe to portable_test/ and verify after CI succeeds
 #
 # 约束:
-#   - Token is read from github_token.txt and set as env variable, never printed
+#   - Token is read from $env:GH_TOKEN, authenticated gh CLI session, or external file (%APPDATA%\clash-mini-release\github_token.txt), never printed
 #   - Do not interfere with proxy processes (verge-mihomo/clash-verge) and ports (10801/9098)
 #   - No Read-Host interaction, version must be passed as parameter
 
@@ -30,7 +30,8 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 # ─────────────────────────────────────────────
 $ProjectRoot   = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $GitHubRepo    = "qiu-yuxiao/clash-mini"
-$TokenFile     = Join-Path $ProjectRoot "github_token.txt"
+$ExternalReleaseDir = Join-Path $env:APPDATA "clash-mini-release"
+$DefaultExternalTokenFile = Join-Path $ExternalReleaseDir "github_token.txt"
 $PortableDir   = Join-Path $ProjectRoot "portable_test"
 $PollInterval  = 180   # Seconds (3 minutes)
 $MaxRetries    = 2     # Number of automatic retries on CI failure (network-related)
@@ -49,16 +50,43 @@ function Log-Info  { param($msg) Write-Host "  [..]   $msg" }
 function Now { return (Get-Date -Format "HH:mm") }
 
 # ─────────────────────────────────────────────
-# Stage 0: Token Load (Highest priority, never print)
+# Stage 0: Secret Hygiene & Token Load (Highest priority, never print)
 # ─────────────────────────────────────────────
-Log-Step "Reading GitHub Token"
-if (-not (Test-Path $TokenFile)) {
-    Log-Error "github_token.txt not found: $TokenFile"
-    exit 1
+Log-Step "Checking Secret Hygiene & GitHub Auth"
+foreach ($SecretName in @("github_token.txt", "tauri-key", "tauri-key.pub")) {
+    $InRepoSecret = Join-Path $ProjectRoot $SecretName
+    if (Test-Path $InRepoSecret) {
+        Log-Error "Sensitive file '$SecretName' must NOT stay inside the repository root: $InRepoSecret"
+        Log-Error "Move it to $ExternalReleaseDir before releasing."
+        exit 1
+    }
 }
-# Set as env variable for automatic use by subsequent gh commands, never printed
-$env:GH_TOKEN = (Get-Content $TokenFile -Raw -Encoding UTF8).Trim()
-Log-Ok "Token loaded into environment variable GH_TOKEN (value hidden)"
+
+$ExternalTokenFile = if ($env:CLASH_MINI_TOKEN_FILE) { $env:CLASH_MINI_TOKEN_FILE } else { $DefaultExternalTokenFile }
+if (-not [string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+    Log-Ok "Using GH_TOKEN from environment (value hidden)"
+}
+else {
+    $null = gh auth status 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        Log-Ok "Using authenticated gh CLI session"
+    }
+    elseif (Test-Path $ExternalTokenFile) {
+        $LoadedToken = (Get-Content $ExternalTokenFile -Raw -Encoding UTF8).Trim()
+        if ([string]::IsNullOrWhiteSpace($LoadedToken)) {
+            Log-Error "External token file is empty: $ExternalTokenFile"
+            exit 1
+        }
+        # Set as env variable for automatic use by subsequent gh commands, never printed
+        $env:GH_TOKEN = $LoadedToken
+        Log-Ok "Token loaded from external path into GH_TOKEN (value hidden)"
+    }
+    else {
+        Log-Error "No GitHub authentication found."
+        Log-Error "Run 'gh auth login', set `$env:GH_TOKEN, or store your token in $DefaultExternalTokenFile (or `$env:CLASH_MINI_TOKEN_FILE)."
+        exit 1
+    }
+}
 
 # ─────────────────────────────────────────────
 # Stage 1: Pre-flight Checks

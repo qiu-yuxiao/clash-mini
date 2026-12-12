@@ -17,7 +17,9 @@ Clash Mini is a customized enhancement of **Clash Verge**, optimized for tailore
 > **Core Value**: Continuity-first (zero-drop connection stability) — minimalist, zero-threshold, out-of-the-box, the preferred choice for beginners.
 
 ### Getting Started
-Click the [Gear] button in the upper right corner of Clash Mini, paste your subscription link/node configuration (supporting 19 protocols) into the "Subscription Link/Node Config" field, click [Import Node Info], and wait for the proxy node to be activated.
+Click the [Gear] button in the upper right corner of Clash Mini, paste your subscription link/node configuration (supporting Clash YAML/sing-box JSON/SIP008 JSON/Base64/deep-links and 11 single-node URI protocols: VMess/VLESS/Trojan/SS/SSR/Hysteria2/Hysteria/TUIC/AnyTLS/WireGuard/SOCKS5) into the "Subscription Link/Node Config" field, click [Import Node Info], and wait for the proxy node to be activated.
+
+> **Installer Notice**: As an open-source build without a commercial Authenticode certificate yet, Windows SmartScreen may show a warning on first install. After verifying the download is from official GitHub Releases, click "More info" -> "Run anyway" to proceed.
 
 ### Client Configuration
 * **Browsers**: You can start browsing the web directly after importing the nodes.
@@ -31,7 +33,7 @@ Click the [Gear] button in the upper right corner of Clash Mini, paste your subs
 
 ### Key Features
 * **[Continuity-First & Smart Self-Healing]**: Once a usable exit node is active, Clash Mini never switches nodes in the background merely to chase lower latency, keeping active long-lived connections (AI sessions, terminals, downloads, calls) uninterrupted. Only when no valid exit exists on initial import or when the current node is confirmed dead (passive traffic liveness + multi-stage hysteresis + dual-URL verification) does it seamlessly hot-failover without dropping existing streams, while filtering out fake/ad nodes.
-* **[On-Demand Speed Selection & Region Filtering]**: Press `F1`/`F4` whenever you want to benchmark and pick the fastest node manually, or type inclusion/exclusion keywords in the filter bar (e.g. `-HK`/`-香港`, `JP|SG`) to test and switch strictly within the filtered subset to bypass regional restrictions.
+* **[On-Demand Speed Selection & Region Filtering]**: Press `F1` to benchmark all nodes and switch to the fastest working node, or press `F4` (or the bolt icon) to re-test and refresh latencies for the current filtered list without switching nodes or dropping connections; type inclusion/exclusion keywords in the filter bar (e.g. `-HK`/`-香港`, `JP|SG`) to test and switch strictly within the filtered subset to bypass regional restrictions.
 * **[Rule & Client Updates]**: Integrates popular rule sets and GeoIP databases synced automatically; client auto-update checks are enabled by default and can be toggled anytime from the `?` Help menu (silent start is opt-in and disabled by default).
 * **[Mini-Monitoring]**: Shrink the window to its minimum size to transform the application into a compact traffic meter.
 * **[Right-Click Routing (Advanced Users Only)]**: Right-click any link in the [Path Control] list to direct-connect, proxy, or reject, manually generating highest-priority routing rules (requires maximizing the application window to use this feature).
@@ -43,7 +45,9 @@ Click the [Gear] button in the upper right corner of Clash Mini, paste your subs
 > **核心价值**: 优先保证连接不断流——极简、零门槛、开箱即用，新手首选。
 
 ### 开始使用
-点击 Clash Mini 右上角的 [齿轮] 按钮，将您的订阅链接/节点配置（支持19种协议）粘贴到"订阅链接/节点配置"字段中，点击 [导入节点信息]，等待代理节点激活即可。
+点击 Clash Mini 右上角的 [齿轮] 按钮，将您的订阅链接/节点配置（支持 Clash YAML/sing-box JSON/SIP008 JSON/Base64/深链，以及 VMess/VLESS/Trojan/SS/SSR/Hysteria2/Hysteria/TUIC/AnyTLS/WireGuard/SOCKS5 等 11 种协议/14 个单节点 URI 前缀）粘贴到"订阅链接/节点配置"字段中，点击 [导入节点信息]，等待代理节点激活即可。
+
+> **安装提示**：本开源项目暂未采购商业 Authenticode 代码签名证书，首次运行安装包时可能触发 Windows SmartScreen 提示；确认安装包来自 GitHub Releases 官方发布后，点击「更多信息」→「仍要运行」即可继续安装。
 
 ### 客户端配置
 * **浏览器**: 导入节点后即可直接浏览网页。
@@ -57,7 +61,7 @@ Click the [Gear] button in the upper right corner of Clash Mini, paste your subs
 
 ### 核心功能
 * **[不断流优先与智能自愈]**: 一旦当前出口节点可用，后台守护绝不会仅因“别的节点延迟更低”而切点或打断进行中的长连接（AI 对话、终端会话、大文件下载、音视频通话等）。仅在首次导入尚无可用节点，或结合被动流量证活 + 多阶段防抖迟滞 + 双测速源核验确证当前节点真正失效时，才触发无感热切换自愈并拦截广告假节点，全程不清理存量连接。
-* **[按需测速优选与地域过滤]**: 当你需要主动寻找更快节点时，可随时按 `F1`（全列表）或 `F4`（当前过滤子集）手动测速择优；在过滤栏输入包含或排除关键词（如 `-香港`、`日本|新加坡`）即可严格针对可见子集重选与切换，规避软件的地域限制。
+* **[按需测速与地域过滤]**: 按 `F1` 可全量测速并自动优选切换最快可用节点；按 `F4`（或闪电图标）仅对当前过滤子集重新测速并刷新延迟显示，不切换节点、不打断存量连接；在过滤栏输入包含或排除关键词（如 `-香港`、`日本|新加坡`）即可严格针对可见子集重选与切换，规避软件的地域限制。
 * **[规则与更新策略]**: 集成流行规则集与地理数据库并自动同步；客户端自动检查更新默认开启（可在 `?` 帮助菜单随时开关），静默启动默认关闭（按需手动开启）。
 * **[迷你监控]**: 将窗口缩小至最小尺寸，应用变为小巧的流量监控器。
 * **[右键路由（高级用户）]**: 在 [路径控制] 列表中右键任意链接，可直连、代理或拒绝，手动生成最高优先级路由规则（需最大化应用窗口才能使用此功能）。

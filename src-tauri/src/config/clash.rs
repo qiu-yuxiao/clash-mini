@@ -157,7 +157,7 @@ impl IClashTemp {
             Self::guard_external_controller_ipc().into(),
         );
         map.insert("tun".into(), tun_config.into());
-        cors_map.insert("allow-private-network".into(), true.into());
+        cors_map.insert("allow-private-network".into(), false.into());
         cors_map.insert(
             "allow-origins".into(),
             vec![
@@ -166,9 +166,6 @@ impl IClashTemp {
                 // Only enable this in dev mode
                 #[cfg(feature = "verge-dev")]
                 "http://localhost:3000",
-                "https://yacd.metacubex.one",
-                "https://metacubex.github.io",
-                "https://board.zash.run.place",
             ]
             .into(),
         );
@@ -387,6 +384,29 @@ fn test_clash_info() {
     assert_eq!(get_case(8888, "192.168.1.1:8080"), get_result(8888, "192.168.1.1:8080"));
 
     assert_eq!(get_case(8888, "192.168.1.1:80800"), get_result(8888, "127.0.0.1:9098"));
+}
+
+#[test]
+#[allow(clippy::unwrap_used)]
+fn test_clash_template_tightens_cors_and_keeps_fixed_secret() {
+    let tpl = IClashTemp::template().0;
+    assert_eq!(tpl.get("secret").and_then(Value::as_str), Some("adapted-by-qiu-yuxiao"));
+
+    let cors = tpl.get("external-controller-cors").and_then(Value::as_mapping).unwrap();
+    assert_eq!(cors.get("allow-private-network").and_then(Value::as_bool), Some(false));
+
+    let origins: Vec<&str> = cors
+        .get("allow-origins")
+        .and_then(Value::as_sequence)
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(origins.contains(&"tauri://localhost"));
+    assert!(origins.contains(&"http://tauri.localhost"));
+    assert!(!origins.contains(&"https://yacd.metacubex.one"));
+    assert!(!origins.contains(&"https://metacubex.github.io"));
+    assert!(!origins.contains(&"https://board.zash.run.place"));
 }
 
 async fn is_port_conflict(port: u16, secret: &str) -> bool {

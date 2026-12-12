@@ -8,7 +8,7 @@
       "importAndStart": "Importar y activar",
       "later": "Configurar manualmente más tarde",
       "errEmpty": "Introduce o pega un enlace de suscripción",
-      "errScheme": "Introduzca una URL de suscripción (http(s)://) o URIs de nodo (vmess://, vless://, ss://, trojan://, hysteria2://, etc.)",
+      "errScheme": "Introduce una URL de suscripción (http(s)://), enlace profundo (clash://), Clash YAML/sing-box JSON/SIP008 JSON/Base64 o URIs de nodo (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks)",
       "errImport": "Error al importar. Revisa el enlace e inténtalo de nuevo",
       "readyTitle": "Listo para usar",
       "imported": "Suscripción importada y activada",
@@ -66,7 +66,8 @@
       "core": {
         "title": "Actualización del núcleo Mihomo",
         "fetching": "Obteniendo...",
-        "updateDone": "Actualización completada"
+        "updateDone": "Actualización completada",
+        "tunDisabledHint": "El modo TUN/Servicio está activo. El núcleo se actualiza con las versiones de la app; la actualización independiente está deshabilitada."
       },
       "progress": {
         "coreStarting": "Iniciando la tarea de actualización del núcleo...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "Cambiado a proxy global",
     "switchedToGfwlist": "Cambiado al modo GFWList",
     "switchedToAddUrl": "Cambiado al modo Añadir regla",
-    "profileActivationFailed": "Error al activar el perfil tras 3 reintentos. Compruebe la red o la suscripción."
+    "profileActivationFailed": "Error al activar el perfil tras 3 reintentos. Compruebe la red o la suscripción.",
+    "coreUpdateDisabledInTun": "En modo TUN/Servicio, el núcleo se actualiza con la aplicación. Cambia al modo de proxy del sistema para actualizar el núcleo por separado."
   }
 }

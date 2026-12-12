@@ -8,7 +8,7 @@
       "importAndStart": "Importieren und aktivieren",
       "later": "Später manuell einrichten",
       "errEmpty": "Bitte Abo-Link eingeben oder einfügen",
-      "errScheme": "Geben Sie eine Abo-URL (http(s)://) oder Knoten-URIs (vmess://, vless://, ss://, trojan://, hysteria2:// usw.) ein",
+      "errScheme": "Geben Sie eine Abo-URL (http(s)://), einen Deep-Link (clash://), Clash YAML/sing-box JSON/SIP008 JSON/Base64 oder Node-URIs (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks) ein",
       "errImport": "Import fehlgeschlagen. Link prüfen und erneut versuchen",
       "readyTitle": "Einsatzbereit",
       "imported": "Abonnement importiert und aktiviert",
@@ -66,7 +66,8 @@
       "core": {
         "title": "Mihomo-Core-Update",
         "fetching": "Wird abgerufen...",
-        "updateDone": "Update abgeschlossen"
+        "updateDone": "Update abgeschlossen",
+        "tunDisabledHint": "Der TUN/Dienst-Modus ist aktiv. Der Kern wird mit App-Releases aktualisiert; separates Hot-Upgrade ist deaktiviert."
       },
       "progress": {
         "coreStarting": "Core-Aktualisierung wird gestartet...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "Auf globalen Proxy umgestellt",
     "switchedToGfwlist": "Auf GFWList-Modus umgestellt",
     "switchedToAddUrl": "Zum Modus Neue Regel gewechselt",
-    "profileActivationFailed": "Profilaktivierung nach 3 Versuchen fehlgeschlagen. Bitte Netzwerk oder Abo prüfen."
+    "profileActivationFailed": "Profilaktivierung nach 3 Versuchen fehlgeschlagen. Bitte Netzwerk oder Abo prüfen.",
+    "coreUpdateDisabledInTun": "Im TUN/Dienst-Modus wird der Kern mit dem App-Release aktualisiert. Wechseln Sie für ein separates Kern-Update in den Systemproxy-Modus."
   }
 }

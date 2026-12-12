@@ -648,15 +648,81 @@ async function resolveServiceBundle() {
   }
 }
 
+async function isValidGeoFile(filePath, minBytes, requiredMarker) {
+  if (!fs.existsSync(filePath)) return false
+  try {
+    const stat = await fsp.stat(filePath)
+    if (stat.size < minBytes) return false
+    if (!requiredMarker) return true
+    const buf = await fsp.readFile(filePath)
+    return buf.includes(requiredMarker)
+  } catch {
+    return false
+  }
+}
+
+async function resolveGeoDataFile({
+  file,
+  downloadURL,
+  minBytes,
+  requiredMarker = null,
+}) {
+  const targetPath = path.join(RESOURCES_DIR, file)
+  const tempPath = path.join(TEMP_DIR, `${file}.tmp`)
+
+  if (!FORCE && (await isValidGeoFile(targetPath, minBytes, requiredMarker))) {
+    log_success(
+      `"${file}" already exists and passed validation, skipping download`,
+    )
+    return
+  }
+
+  await fsp.mkdir(RESOURCES_DIR, { recursive: true })
+  await fsp.mkdir(TEMP_DIR, { recursive: true })
+
+  try {
+    await downloadFile(downloadURL, tempPath)
+    if (!(await isValidGeoFile(tempPath, minBytes, requiredMarker))) {
+      throw new Error(
+        `Downloaded "${file}" failed size/format validation (minBytes=${minBytes})`,
+      )
+    }
+    await fsp.copyFile(tempPath, targetPath)
+    await fsp.rm(tempPath, { force: true })
+    await updateHashCache(targetPath)
+    log_success(`${file} verified and updated`)
+  } catch (err) {
+    await fsp.rm(tempPath, { force: true }).catch(() => {})
+    if (await isValidGeoFile(targetPath, minBytes, requiredMarker)) {
+      log_info(
+        `Failed to update "${file}" (${err.message}); reusing validated local cache`,
+      )
+      return
+    }
+    throw new Error(
+      `Failed to fetch "${file}" from ${downloadURL}: ${err.message}. Ensure GitHub is reachable or set HTTP_PROXY/HTTPS_PROXY.`,
+      { cause: err },
+    )
+  }
+}
+
+const MAXMIND_METADATA_MARKER = Buffer.concat([
+  Buffer.from([0xab, 0xcd, 0xef]),
+  Buffer.from('MaxMind.com', 'ascii'),
+])
+
 const resolveMmdb = () =>
-  resolveResource({
+  resolveGeoDataFile({
     file: 'Country.mmdb',
     downloadURL: `https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb`,
+    minBytes: 1024 * 1024,
+    requiredMarker: MAXMIND_METADATA_MARKER,
   })
 const resolveGeosite = () =>
-  resolveResource({
+  resolveGeoDataFile({
     file: 'geosite.dat',
     downloadURL: `https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat`,
+    minBytes: 1024 * 1024,
   })
 const resolveEnableLoopback = () =>
   resolveResource({

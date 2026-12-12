@@ -8,7 +8,7 @@
       "importAndStart": "Impor dan aktifkan",
       "later": "Atur manual nanti",
       "errEmpty": "Masukkan atau tempel tautan langganan",
-      "errScheme": "Masukkan URL langganan (http(s)://) atau URI node (vmess://, vless://, ss://, trojan://, hysteria2://, dll.)",
+      "errScheme": "Masukkan URL langganan (http(s)://), tautan dalam (clash://), Clash YAML/sing-box JSON/SIP008 JSON/Base64, atau URI node (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks)",
       "errImport": "Gagal mengimpor. Periksa tautan lalu coba lagi",
       "readyTitle": "Siap Digunakan",
       "imported": "Langganan berhasil diimpor dan diaktifkan",
@@ -66,7 +66,8 @@
       "core": {
         "title": "Pembaruan Inti Mihomo",
         "fetching": "Mengambil...",
-        "updateDone": "Pembaruan selesai"
+        "updateDone": "Pembaruan selesai",
+        "tunDisabledHint": "Mode TUN/Layanan aktif. Core diperbarui bersama rilis aplikasi; pembaruan panas terpisah dinonaktifkan."
       },
       "progress": {
         "coreStarting": "Memulai tugas peningkatan inti...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "Beralih ke Proxy Global",
     "switchedToGfwlist": "Beralih ke mode GFWList",
     "switchedToAddUrl": "Beralih ke mode Aturan Baru",
-    "profileActivationFailed": "Aktivasi profil gagal setelah 3 kali percobaan. Periksa jaringan atau langganan Anda."
+    "profileActivationFailed": "Aktivasi profil gagal setelah 3 kali percobaan. Periksa jaringan atau langganan Anda.",
+    "coreUpdateDisabledInTun": "Pada mode TUN/Layanan, core diperbarui bersama rilis aplikasi. Beralih ke mode Proxy Sistem untuk memperbarui core secara terpisah."
   }
 }

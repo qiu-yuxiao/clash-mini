@@ -1234,3 +1234,49 @@ prepend-rules:
         .unwrap();
     assert_eq!(rp_path, "./ruleset/CustomRules.mrs");
 }
+
+#[test]
+fn test_p2_2_local_profile_preserves_hosts_while_blocking_dangerous_keys() {
+    use super::field::sanitize_profile_by_source;
+    use serde_yaml_ng::{Mapping, Value};
+
+    let cfg: Mapping = serde_yaml_ng::from_str(
+        r#"
+HOSTS:
+  api.internal: 10.0.0.2
+mode: script
+listeners:
+  - name: evil
+script:
+  code: "evil()"
+authentication:
+  - "u:p"
+tunnels: []
+bind-address: "0.0.0.0"
+external-controller-tls: "0.0.0.0:9443"
+proxies:
+  - name: "node-1"
+    type: ss
+    server: 8.8.8.8
+    port: 443
+    cipher: aes-128-gcm
+    password: pass
+"#,
+    )
+    .unwrap();
+
+    let local_res = sanitize_profile_by_source(&cfg, false);
+    assert!(local_res.get("hosts").is_some(), "本地配置应保留 hosts");
+    assert!(local_res.get("proxies").is_some());
+    assert_eq!(local_res.get("mode").and_then(Value::as_str), Some("rule"));
+    assert!(local_res.get("listeners").is_none());
+    assert!(local_res.get("script").is_none());
+    assert!(local_res.get("authentication").is_none());
+    assert!(local_res.get("tunnels").is_none());
+    assert!(local_res.get("bind-address").is_none());
+    assert!(local_res.get("external-controller-tls").is_none());
+
+    let remote_res = sanitize_profile_by_source(&cfg, true);
+    assert!(remote_res.get("hosts").is_none(), "远端订阅仍须拦截 hosts");
+    assert!(remote_res.get("proxies").is_some());
+}

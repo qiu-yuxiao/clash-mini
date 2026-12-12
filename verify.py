@@ -279,7 +279,10 @@ def verify_changelog_sync():
     known_bug_list_ids = archived_bug_ids | pending_bug_ids
 
     print(f"[INFO] Archived bugs for v{current_version} in bug_list.md: {archived_bugs_for_version}")
-    print(f"[INFO] Pending bugs indexed in bug_list.md: {len(pending_bug_ids)}")
+    if pending_bug_ids:
+        print(f"[WARN] Pending bugs indexed in bug_list.md: {len(pending_bug_ids)} ({sorted(pending_bug_ids)})")
+    else:
+        print("[PASS] No pending unconfirmed bugs in bug_list.md")
 
     with open(changelog_path, "r", encoding="utf-8") as f:
         changelog_content = f.read()
@@ -377,6 +380,61 @@ def verify_no_proprietary_fonts():
     return True
 
 
+def verify_docs_and_ops_hygiene():
+    print("\n--- Verifying Docs, Ops Hygiene & Release Consistency ---")
+    success = True
+
+    doc_files = ["README.md", "用户必读.txt", os.path.join("docs", "USER_GUIDE_EN.md")]
+    for doc_path in doc_files:
+        if not os.path.exists(doc_path):
+            print(f"[FAIL] Documentation file missing: {doc_path}")
+            success = False
+            continue
+        content = open(doc_path, "r", encoding="utf-8").read()
+        if re.search(r"19\s*种协议|19\s*protocols", content, re.IGNORECASE):
+            print(f"[FAIL] {doc_path} still claims outdated '19 protocols'")
+            success = False
+        f4_bad_patterns = [
+            r"F1/F4.{0,40}pick the fastest",
+            r"F4.{0,30}一键优选",
+            r"F4.{0,30}测速择优",
+            r"F4.{0,80}select within",
+        ]
+        for pat in f4_bad_patterns:
+            if re.search(pat, content, re.IGNORECASE):
+                print(f"[FAIL] {doc_path} still claims F4 switches/selects nodes (matches: {pat})")
+                success = False
+
+    ops_files = ["clash_mini_silent_release.md", os.path.join("scripts", "release.ps1")]
+    for ops_path in ops_files:
+        if not os.path.exists(ops_path):
+            continue
+        lines = open(ops_path, "r", encoding="utf-8").read().splitlines()
+        for lineno, line in enumerate(lines, 1):
+            lower = line.lower()
+            lower_clean = lower.replace("`", "")
+            if "--no-verify" in lower_clean and "without --no-verify" not in lower_clean and "严禁" not in line and "forbidden" not in lower_clean:
+                print(f"[FAIL] {ops_path}:{lineno} still recommends '--no-verify'")
+                success = False
+            if "http.sslverify false" in lower_clean and "never" not in lower_clean and "严禁" not in line:
+                print(f"[FAIL] {ops_path}:{lineno} disables http.sslVerify")
+                success = False
+            if "get-content 'github_token.txt'" in lower_clean or 'join-path $projectroot "github_token.txt"' in lower_clean:
+                print(f"[FAIL] {ops_path}:{lineno} reads github_token.txt from repository root")
+                success = False
+
+    if os.path.exists("renovate.json"):
+        renovate_data = json.load(open("renovate.json", "r", encoding="utf-8"))
+        for rule in renovate_data.get("packageRules", []):
+            if rule.get("automerge") is True:
+                print("[FAIL] renovate.json still enables automerge: true")
+                success = False
+
+    if success:
+        print("[PASS] Docs, ops hygiene, and renovate rules verified")
+    return success
+
+
 if __name__ == "__main__":
     c_ok = verify_constants()
     s_ok = verify_service()
@@ -385,8 +443,9 @@ if __name__ == "__main__":
     ch_ok = verify_changelog_sync()
     ver_ok = verify_version_consistency()
     font_ok = verify_no_proprietary_fonts()
+    docs_ok = verify_docs_and_ops_hygiene()
 
-    if c_ok and s_ok and a_ok and dep_ok and ch_ok and ver_ok and font_ok:
+    if c_ok and s_ok and a_ok and dep_ok and ch_ok and ver_ok and font_ok and docs_ok:
         print("\n=== ALL VERIFICATION CHECKS PASSED SUCCESSFULLY ===")
         sys.exit(0)
     else:

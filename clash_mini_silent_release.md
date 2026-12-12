@@ -3,17 +3,19 @@
 > [!IMPORTANT]
 > **These guidelines are for AI Agent automatic releases. Any unexpected dialogs or workflow errors caused by violating these rules will be considered a critical failure.**
 >
-> **[Kernel Release Guideline] All release versions decouple the mandatory binding of the old kernel, and default to dynamically pulling and using the official latest released stable kernel (or Prerelease-Alpha) for packaging and release.**
+> **[Kernel Release Guideline] Build-time sidecar binaries (`mini-mihomo`, `clash-verge-service-ipc`, `enableLoopback.exe`) are pinned to explicit versions and verified against official SHA-256 digests in `scripts/prebuild.mjs` (never fetched unverified at build time).**
 
 ---
 
 ## 🔐 Token Usage Rule (Highest Priority)
 
-- GitHub API token **must be read from the `github_token.txt` file in the project root directory**.
-- It must be used by **setting environment variables** (`$env:GH_TOKEN = ...`). It is strictly forbidden to print or output the token value to logs or embed it in command-line strings.
-- Token reading example (the only compliant way):
+- **Strictly forbidden in repository working directory**: Never store plaintext tokens (`github_token.txt`) or updater signing keys (`tauri-key` / `tauri-key.pub`) inside the repository directory.
+- Authenticate via `gh auth login`, pre-injected `$env:GH_TOKEN`, or an external token file stored outside the repo (default: `%APPDATA%\clash-mini-release\github_token.txt`, or `$env:CLASH_MINI_TOKEN_FILE`).
+- It is strictly forbidden to print or output the token value to logs or embed it in command-line strings.
+- Token reading example (when using external token file):
   ```powershell
-  $env:GH_TOKEN = (Get-Content 'github_token.txt' -Raw).Trim()
+  $TokenPath = Join-Path $env:APPDATA "clash-mini-release\github_token.txt"
+  $env:GH_TOKEN = (Get-Content $TokenPath -Raw -Encoding UTF8).Trim()
   # After this, all gh commands automatically use this environment variable without passing it as an argument.
   ```
 
@@ -46,7 +48,7 @@ The user **only needs to click Submit once** to confirm, and the script will aut
 
 The script executes automatically without any interactive prompts:
 
-1. **Token Load**: Read from `github_token.txt` and set to `$env:GH_TOKEN` (silent, does not expose value).
+1. **Token Load**: Validate that no secret files exist in repo root, then resolve auth from `$env:GH_TOKEN`, active `gh auth` session, or external `%APPDATA%\clash-mini-release\github_token.txt` (silent, never printed).
 2. **Pre-flight Checks**:
    - Confirm currently on `dev` branch.
    - Confirm local workspace is clean (no uncommitted changes).
@@ -111,20 +113,23 @@ After the CI succeeds, the script automatically:
 > [!CAUTION]
 > The following is a manual emergency operation and **should absolutely not be used under normal circumstances**. Every step must be executed manually, and the operator assumes all risks.
 
-1. **Update Version**: Manually modify version fields in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `updater/app-update.json`.
-2. **Register Docs**: Record new features in `clash_mini_agreements.md` and update bug status in `bug_list.md`.
-3. **Git Commit**:
+1. **Update Version**: Run `python scripts/bump_version.py <version>` (updates the 3 version sources: `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`; never edit `updater/app-update.json` locally before CI publishes).
+2. **Register Docs & Verify**: Record changes in `clash_mini_agreements.md`, update `bug_list.md` / `Changelog.md`, and run `python verify.py`.
+3. **Git Commit** (standard hook-verified commit; never bypass pre-commit checks):
    ```powershell
-   git add .
-   git commit -m "release: bump version to <version>" --no-verify
-   git push origin dev --no-verify
+   git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock clash_mini_agreements.md
+   git commit -m "release: bump version to <version>"
+   git push origin dev
    git tag v<version>
-   git push origin v<version> --no-verify
+   git push origin v<version>
    ```
 4. **Monitor CI**: Manually visit `https://github.com/qiu-yuxiao/clash-mini/actions` to inspect build status.
-5. **Download Artifact**:
+5. **Download Artifact** (using `gh auth` or external token outside the repo):
    ```powershell
-   $env:GH_TOKEN = (Get-Content 'github_token.txt' -Raw).Trim()
+   $TokenPath = Join-Path $env:APPDATA "clash-mini-release\github_token.txt"
+   if (-not $env:GH_TOKEN -and (Test-Path $TokenPath)) {
+       $env:GH_TOKEN = (Get-Content $TokenPath -Raw -Encoding UTF8).Trim()
+   }
    gh release download v<version> --pattern '*_x64-setup.exe' --dir 'portable_test' --clobber --repo qiu-yuxiao/clash-mini
    ```
 6. **Update Git TLS Backend (If TUN handshake fails, switch backend without disabling TLS verification)**:
@@ -147,20 +152,18 @@ After the CI succeeds, the script automatically:
 ### Job Dependency Chain (Four-Step Deadlock-Free Design)
 
 ```
-validate → build → update_dev → publish
+validate → build → publish → update_dev
 ```
 
-- `validate`: Quickly verifies tag source (restricted to dev branch) and version consistency (~2 minutes).
-- `build`: Compiles Tauri on Windows x64 in the cloud, packages setup.exe + portable.zip, uploads them as a Draft Release, and signs and uploads the `.sig` automatically (~25-30 minutes).
-- `update_dev`: Downloads the assets from the release, automatically generates `app-update.json` (with correct signature/size/url), and commits and force-pushes it to dev (~1 minute).
-- `publish`: Extracts release notes from Changelog.md and publishes the Draft Release to official (~1 minute).
+- `validate`: Quickly verifies tag source (restricted to dev branch), `verify.py`, and version consistency (~2 minutes).
+- `build`: Runs `cargo test --lib --workspace`, compiles Tauri on Windows x64 in the cloud, packages setup.exe + portable.zip, uploads them as a Draft Release, and signs and uploads the `.sig` automatically (~25-30 minutes).
+- `publish`: Extracts release notes from Changelog.md, generates and verifies `latest.json` against Draft Release assets, uploads `latest.json`, and atomically publishes the Draft Release (`draft=false`) (~1 minute).
+- `update_dev`: Downloads `latest.json` from the published release, verifies consistency with `updater/app-update.json` and published release assets, and commits/pushes to `dev` (~1 minute).
 
 > [!IMPORTANT]
 > **`updater/app-update.json` follows a two-stage update contract:**
-> - **Local bump (`scripts/bump_version.py`)**: Updates `version`, `notes`, `pub_date`, and `platforms.windows-x86_64.url` (`Clash.Mini_<version>_x64-setup.exe`) so local four-file version checks (`Makefile.toml` `check-version-consistency`) stay aligned.
-> - **CI automation (`update_dev` job)**: Overwrites `updater/app-update.json` with the real build `signature`, `size`, `url`, `notes` (extracted from `Changelog.md`), and `pub_date`, then pushes back to `dev`.
->
-> **⚠️ 手动发布（绕过 CI pipeline 时）必须同步更新 `updater/app-update.json` 中的 `version`、`pub_date`、`url`、`signature`、`size` 等字段**，否则客户端自动更新检查与校验将失败。
+> - **Local bump (`scripts/bump_version.py`)**: Updates ONLY the 3 version files (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) and never pre-writes `updater/app-update.json`.
+> - **CI automation (`update_dev` job)**: Syncs `updater/app-update.json` directly from the published `latest.json` and pushes back to `dev` so legacy `<= v3.6.8` clients continue receiving updates.
 
 ### Release Assets (Since v1.3.8)
 
@@ -202,8 +205,8 @@ validate → build → update_dev → publish
 
 ### Private Key Management
 
-- Private key file: `tauri-key` (stored in the project root, added to `.gitignore`, strictly forbidden from being committed to Git).
-- Public key file: `tauri-key.pub` (content written in `tauri.conf.json`'s `updater.pubkey`).
+- Private key file: `tauri-key` (stored outside the repository in `%APPDATA%\clash-mini-release\` or offline encrypted backup; strictly forbidden in the repo working directory or Git history).
+- Public key file: `tauri-key.pub` (stored alongside offline key backup; content written in `tauri.conf.json`'s `updater.pubkey`).
 - The CI automatically reads the two GitHub Secrets `TAURI_PRIVATE_KEY` and `TAURI_KEY_PASSWORD` to complete the signature during build.
 
 ### app-update.json Automated Maintenance

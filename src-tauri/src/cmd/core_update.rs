@@ -8,6 +8,7 @@ pub async fn check_core_update() -> CmdResult<GithubRelease> {
 
 #[tauri::command]
 pub async fn start_core_upgrade(expected_tag: Option<String>, app_handle: tauri::AppHandle) -> CmdResult {
+    CoreUpdater::ensure_hot_upgrade_allowed_now().await.stringify_err()?;
     tauri::async_runtime::spawn(async move {
         match CoreUpdater::resolve_verified_release_for_upgrade(expected_tag.as_deref()).await {
             Ok(release) => {

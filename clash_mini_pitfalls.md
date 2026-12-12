@@ -48,9 +48,10 @@
 
 11. **TUN 模式下 Git 推送 SSL/TLS 握手故障自愈规范 (Law of Git Push SSL Backend Switching under TUN Mode)**
     - **要求**：在 TUN 模式代理网络下执行 `git push` 时，如遇 TLS/SSL 握手中断错误（如 `schannel: failed to receive handshake` 或 `unexpected eof while reading`），应使用单次命令行参数切换 TLS 后端（`-c http.sslBackend=schannel` 或 `-c http.sslBackend=openssl`）完成推送，**始终保持证书校验开启**。
-    - **合规命令链**（必须合并为单次 `run_command` 调用以换行或分号串联，且 Token 必须由 token 文件以环境变量形式安全传入，绝对禁止明文暴露）：
+    - **合规命令链**（必须合并为单次 `run_command` 调用以换行或分号串联，且 Token 必须由外部目录 `%APPDATA%\clash-mini-release\github_token.txt` 或 `gh auth` 环境变量安全传入，绝对禁止放回仓库根目录或明文暴露）：
       ```powershell
-      $env:GH_TOKEN = (Get-Content 'github_token.txt' -Raw).Trim()
+      $TokenPath = Join-Path $env:APPDATA "clash-mini-release\github_token.txt"
+      if (-not $env:GH_TOKEN -and (Test-Path $TokenPath)) { $env:GH_TOKEN = (Get-Content $TokenPath -Raw -Encoding UTF8).Trim() }
       $env:GITHUB_TOKEN = $env:GH_TOKEN
       git push origin dev
       if ($LASTEXITCODE -ne 0) { git -c http.sslBackend=schannel push origin dev }

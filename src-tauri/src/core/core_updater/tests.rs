@@ -186,3 +186,11 @@ fn test_verify_release_tag_matches_blocks_downgrade_or_mismatch() {
     assert!(CoreUpdater::verify_release_tag_matches(&latest, Some("V1.19.33")).is_ok());
     assert!(CoreUpdater::verify_release_tag_matches(&latest, Some("v1.18.0")).is_err());
 }
+
+#[test]
+fn test_ensure_hot_upgrade_allowed_blocks_tun_and_service_modes() {
+    assert!(CoreUpdater::ensure_hot_upgrade_allowed(false, false).is_ok());
+    assert!(CoreUpdater::ensure_hot_upgrade_allowed(true, false).is_err());
+    assert!(CoreUpdater::ensure_hot_upgrade_allowed(false, true).is_err());
+    assert!(CoreUpdater::ensure_hot_upgrade_allowed(true, true).is_err());
+}

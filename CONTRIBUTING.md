@@ -44,6 +44,8 @@ pnpm install
 
 ### Download the Mihomo Core Binary (Automatic)
 
+> **Network prerequisite**: The first `pnpm run prebuild` run fetches the pinned core/service binaries and geo databases from GitHub. Ensure GitHub is reachable or configure `HTTP_PROXY` / `HTTPS_PROXY` before running.
+
 ```bash
 pnpm run prebuild
 pnpm run prebuild --force  # Re-download and overwrite Mihomo core and service binaries

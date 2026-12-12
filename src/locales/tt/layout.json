@@ -8,7 +8,7 @@
       "importAndStart": "Импортлау һәм кабызу",
       "later": "Соңрак кулдан көйләү",
       "errEmpty": "Язылу сылтамасын кертегез яки өстәгез",
-      "errScheme": "Язылу сылтамасын (http(s)://) яки төен URI ларын (vmess://, vless://, ss://, trojan://, hysteria2:// һ.б.) кертегез",
+      "errScheme": "Язылу URL (http(s)://), тирән сылтама (clash://), Clash YAML/sing-box JSON/SIP008 JSON/Base64 яки төен URI (vmess/vless/trojan/ss/ssr/hysteria2/hy2/hysteria/tuic/anytls/wireguard/wg/socks5/socks) кертегез",
       "errImport": "Импортлау уңышсыз. Сылтаманы тикшереп кабатлагыз",
       "readyTitle": "Язылу әзер",
       "imported": "Язылу уңышлы импортланды һәм активлаштырылды",
@@ -66,7 +66,8 @@
       "core": {
         "title": "Mihomo төп программасын яңарту",
         "fetching": "Алына...",
-        "updateDone": "Яңарту тәмамланды"
+        "updateDone": "Яңарту тәмамланды",
+        "tunDisabledHint": "TUN/Хезмәт режимы актив. Төш кушымта белән бергә яңартыла; аерым яңарту сүндерелгән."
       },
       "progress": {
         "coreStarting": "Төп программаны яңарту бурычы башлана...",
@@ -129,6 +130,7 @@
     "switchedToGlobalProxy": "Глобаль прокси режимына күчерелде",
     "switchedToGfwlist": "GFWList режимына күчерелде",
     "switchedToAddUrl": "Яңа кагыйдә режимына күчерелде",
-    "profileActivationFailed": "3 тапкыр кабатлап караганнан соң да профиль активлашмады. Челтәрне яки язылуны тикшерегез."
+    "profileActivationFailed": "3 тапкыр кабатлап караганнан соң да профиль активлашмады. Челтәрне яки язылуны тикшерегез.",
+    "coreUpdateDisabledInTun": "TUN/Хезмәт режимында төш кушымта белән бергә яңартыла. Төшне аерым яңарту өчен система прокси режимына күчегез."
   }
 }
