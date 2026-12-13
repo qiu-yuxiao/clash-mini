@@ -108,7 +108,7 @@ tokio-util = { version = "0.7.18", features = ["time"] }
 url = "2.5.2"
 # 仅支持 Windows 桌面，原先的 not(android/ios) 平台约束已无意义，直接作为普通依赖
 tauri-plugin-autostart = "2.5.1"
-tauri-plugin-updater = "2.10.1"
+tauri-plugin-updater = "=2.10.1"
 
 [target.'cfg(windows)'.dependencies]
 deelevate = { workspace = true }

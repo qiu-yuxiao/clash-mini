@@ -12,7 +12,7 @@
   - `enhance/field.rs` 将 `SUBSCRIPTION_ALLOWED_TOP_KEYS` 由 9 项扩充至 12 项，放行 `global-client-fingerprint`/`keep-alive-interval`/`keep-alive-idle`。
 - **供应链校验补齐、Rust 依赖漏洞修复与 CI 收敛**：
   - `scripts/prebuild.mjs` 为 `NSIS_Simple_Service_Plugin_Unicode_1.30.zip`（`SimpleSC.dll`）补充 SHA-256 固定校验；
-  - 升级 `zip` 至 `9.4.1`（`default-features = false, features = ["deflate"]`，同步适配 `core_updater/mod.rs`）并执行受控 `cargo update`，修补 `rustls`/`rustls-webpki`/`webpki-roots`/`h2`/`tokio`/`serde_json`/`url`/`anyhow`/`cookie`/`crossbeam-epoch`/`rkyv`/`clipboard-win`/`quick-xml`/`tauri-plugin-updater` 等已知 CVE，同步更新 `deny.toml`；
+  - 升级 `zip` 至 `9.4.1`（`default-features = false, features = ["deflate"]`，同步适配 `core_updater/mod.rs`）并执行受控 `cargo update`，修补 `rustls`/`rustls-webpki`/`webpki-roots`/`h2`/`tokio`/`serde_json`/`url`/`anyhow`/`cookie`/`crossbeam-epoch`/`rkyv`/`clipboard-win`/`quick-xml` 等已知 CVE，同步更新 `deny.toml`；
   - 移除冗余 `cross_check.yaml` 与过严字符串检查 `clash-verge-logging-check`，将 `cargo-audit.yml` 迁至 `ubuntu-latest` + `cargo-deny-action@v2`（`--locked`）并统一工作流 `concurrency`/Rust `1.95.0` 工具链，简化 `verify.py` 易碎文案正则并同步更新 `clash_mini_agreements.md`。
 
 ---
