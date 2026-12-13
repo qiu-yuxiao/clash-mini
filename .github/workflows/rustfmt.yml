@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   rustfmt:
-    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: bump version')
+    if: "${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: bump version') }}"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
