@@ -1001,20 +1001,24 @@ fn test_double_check_hardening_cases() {
 }
 
 #[test]
-fn test_yaml_alias_budget_rejects_excessive_aliases_and_allows_quoted_stars() {
-    // 1. 超过 2000 次别名引用必须被快速拦截
-    let mut bomb = String::from("a: &a [1]\nb:\n");
-    for _ in 0..2005 {
-        bomb.push_str("  - *a\n");
-    }
-    let err = parse_subscription_payload(&bomb).unwrap_err();
-    assert!(err.to_string().contains("别名展开引用"));
+fn test_yaml_native_alias_bomb_rejected_and_unquoted_multipliers_allowed() {
+    // 1. 指数级 YAML Billion Laughs 炸弹（仅约 60 个别名标记，必须由 serde_yaml_ng 原生 RepetitionLimitExceeded 拦截）
+    let bomb = "\
+a: &a [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+b: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]
+c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]
+d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]
+e: &e [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]
+f: &f [*e, *e, *e, *e, *e, *e, *e, *e, *e, *e]
+proxies: *f
+";
+    assert!(parse_subscription_payload(bomb).is_err());
 
-    // 2. 引号内的节点名（如 "香港 *2"）不计入别名
+    // 2. 超过 2000 条含无引号 `*2x` 倍率标记的正常节点必须无误杀放行
     let mut safe_yaml = String::from("proxies:\n");
     for i in 0..2100 {
         safe_yaml.push_str(&format!(
-            "  - {{ name: \"香港 *2 #{i}\", type: ss, server: 1.1.1.1, port: 443, cipher: aes-128-gcm, password: p }}\n"
+            "  - {{ name: 香港 01 *2x ({i}), type: ss, server: 1.1.1.1, port: 443, cipher: aes-128-gcm, password: p }}\n"
         ));
     }
     assert!(parse_subscription_payload(&safe_yaml).is_ok());

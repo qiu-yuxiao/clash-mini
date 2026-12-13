@@ -12,8 +12,13 @@ permissions:
 env:
   HUSKY: 0
 
+concurrency:
+  group: '${{ github.workflow }} - ${{ github.ref }}'
+  cancel-in-progress: true
+
 jobs:
   frontend:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: bump version')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

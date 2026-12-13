@@ -64,10 +64,22 @@ feature-depth = 1
 # A list of advisory IDs to ignore. Note that ignored advisories will still
 # output a note when they are encountered.
 ignore = [
-  #"RUSTSEC-0000-0000",
-  #{ id = "RUSTSEC-0000-0000", reason = "you can specify a reason the advisory is ignored" },
-  #"a-crate-that-is-yanked@0.1.1", # you can also ignore yanked crate versions if you wish
-  #{ crate = "a-crate-that-is-yanked@0.1.1", reason = "you can specify why you are ignoring the yanked crate" },
+  # Unmaintained upstream transitive crates (no drop-in safe replacement in current dependency tree)
+  { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is pulled transitively by serde_yaml_ng 0.10.0; bounded by MAX_YAML_SIZE=20MB and serde_yaml_ng recursion/repetition caps" },
+  { id = "RUSTSEC-2025-0057", reason = "fxhash is pulled transitively by selectors/tauri" },
+  { id = "RUSTSEC-2025-0075", reason = "unic-char-range is pulled transitively by tauri/selectors" },
+  { id = "RUSTSEC-2025-0080", reason = "unic-common is pulled transitively by tauri/selectors" },
+  { id = "RUSTSEC-2025-0081", reason = "unic-char-property is pulled transitively by tauri/selectors" },
+  { id = "RUSTSEC-2025-0098", reason = "unic-ucd-version is pulled transitively by tauri/selectors" },
+  { id = "RUSTSEC-2025-0100", reason = "unic-ucd-ident is pulled transitively by tauri/selectors" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained notice; no security vulnerability and no upstream replacement needed" },
+  # Transitive zip@4.6.1 inside tauri-plugin-updater@2.12.0 (direct zip is 9.4.1 deflate-only; Windows updater only verifies/runs signed NSIS .exe)
+  { id = "RUSTSEC-2026-0367", reason = "zip@4.6.1 is transitive only inside tauri-plugin-updater (Unix SUID bits; Windows NSIS updater never extracts zips); direct zip is 9.4.1" },
+  { id = "RUSTSEC-2026-0368", reason = "zip@4.6.1 is transitive only inside tauri-plugin-updater (Windows NSIS updater never extracts zips); direct zip is 9.4.1" },
+  { id = "RUSTSEC-2026-0369", reason = "zip@4.6.1 is transitive only inside tauri-plugin-updater (Windows NSIS updater never extracts zips); direct zip is 9.4.1" },
+  { id = "RUSTSEC-2026-0429", reason = "zip@4.6.1 is transitive only inside tauri-plugin-updater (Windows NSIS updater never extracts zips); direct zip is 9.4.1" },
+  { id = "RUSTSEC-2026-0545", reason = "zip@4.6.1 is transitive only inside tauri-plugin-updater (Windows NSIS updater never uses zip AES); direct zip is 9.4.1" },
+  { id = "RUSTSEC-2026-0548", reason = "zip@4.6.1 is transitive only inside tauri-plugin-updater (Windows NSIS updater never extracts zips); direct zip is 9.4.1" },
 ]
 # If this is true, then cargo deny will use the git executable to fetch advisory database.
 # If this is false, then it uses a built-in git library.

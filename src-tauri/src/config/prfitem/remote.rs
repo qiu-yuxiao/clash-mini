@@ -3,7 +3,7 @@ use super::{
 };
 use crate::utils::{
     help,
-    network::{NetworkManager, ProxyType, validate_url_no_ssrf},
+    network::{NetworkManager, ProxyType, SsrfPolicy, default_controlled_ports, resolve_effective_ssrf_guard},
 };
 use anyhow::{Result, bail};
 use clash_verge_logging::{Type, logging};
@@ -12,15 +12,53 @@ use std::time::Duration;
 use tauri::Url;
 use url::form_urlencoded;
 
+async fn collect_controlled_ports() -> Vec<u16> {
+    let mut extra_ports = Vec::new();
+    if crate::config::Config::try_global().is_some() {
+        let verge = crate::config::Config::verge().await.latest_arc();
+        if let Some(p) = verge.verge_mixed_port {
+            extra_ports.push(p);
+        }
+        if let Some(p) = verge.verge_socks_port {
+            extra_ports.push(p);
+        }
+        if let Some(p) = verge.verge_port {
+            extra_ports.push(p);
+        }
+        let clash = crate::config::Config::clash().await.latest_arc();
+        extra_ports.push(clash.get_mixed_port());
+        if let Some(ctrl) = clash.0.get("external-controller").and_then(|v| v.as_str())
+            && let Some((_, port_str)) = ctrl.trim().rsplit_once(':')
+            && let Ok(p) = port_str.parse::<u16>()
+        {
+            extra_ports.push(p);
+        }
+    }
+    default_controlled_ports(&extra_ports)
+}
+
 impl PrfItem {
     /// ## Remote type
     /// create a new item from url
-    #[allow(clippy::cognitive_complexity)]
     pub async fn from_url(
         url: &str,
         name: Option<&String>,
         desc: Option<&String>,
         option: Option<&PrfOption>,
+    ) -> Result<Self> {
+        Self::from_url_with_ssrf_policy(url, name, desc, option, SsrfPolicy::AllowUserPrivate).await
+    }
+
+    /// 根据显式 SSRF 策略创建远程/直连订阅项：
+    /// UI 手动输入使用 `AllowUserPrivate`（兼容本机/内网 Sub-Store），
+    /// 外部 `clash://` 深链入口强制使用 `Strict`。
+    #[allow(clippy::cognitive_complexity)]
+    pub(crate) async fn from_url_with_ssrf_policy(
+        url: &str,
+        name: Option<&String>,
+        desc: Option<&String>,
+        option: Option<&PrfOption>,
+        ssrf_policy: SsrfPolicy,
     ) -> Result<Self> {
         // 若传入 clash:// / clash-mini:// / clash-verge:// 深链，自动拆包内嵌 http(s) 订阅链接与可选名称；
         // 多行文本直接走直连载荷解析，防止 WHATWG Url::parse 吞掉换行符把多行拼接成畸形 URL
@@ -76,8 +114,9 @@ impl PrfItem {
 
         let url = fix_dirty_url(effective_url)?;
 
-        // SSRF 防护：禁止访问内网地址
-        validate_url_no_ssrf(&url)?;
+        // SSRF 防护：按调用入口与初始 URL 选择严格阻断或本机安全模式
+        let controlled_ports = collect_controlled_ports().await;
+        let ssrf_mode = resolve_effective_ssrf_guard(&url, ssrf_policy, controlled_ports)?;
 
         // 记录危险选项日志
         if accept_invalid_certs {
@@ -90,12 +129,13 @@ impl PrfItem {
 
         // 使用带连接期/重定向逐跳 SSRF 守卫的网络管理器发送请求（BUG-327）
         let resp = match NetworkManager::new()
-            .get_with_ssrf_guard(
+            .get_with_ssrf_mode(
                 url.as_str(),
                 proxy_type,
                 Some(timeout),
                 user_agent.clone(),
                 accept_invalid_certs,
+                ssrf_mode,
             )
             .await
         {
@@ -191,7 +231,7 @@ impl PrfItem {
 
         // YAML 大小限制防止 DoS
         if data.len() > MAX_YAML_SIZE {
-            bail!("subscription content exceeds maximum allowed size (50MB)");
+            bail!("subscription content exceeds maximum allowed size (20MB)");
         }
 
         let (_yaml, serialized_data) = crate::utils::resolve::universal_parser::parse_subscription_payload(data)?;

@@ -622,7 +622,7 @@ impl CoreUpdater {
                     let mut mihomo_file_idx = None;
                     for i in 0..archive.len() {
                         let file = archive.by_index(i)?;
-                        let name = file.name().to_lowercase();
+                        let name = file.name()?.to_lowercase();
                         if name.contains("mihomo") && (name.ends_with(".exe") || !name.contains('.')) {
                             mihomo_file_idx = Some(i);
                             break;

@@ -16,8 +16,13 @@ permissions:
 env:
   HUSKY: 0
 
+concurrency:
+  group: '${{ github.workflow }} - ${{ github.ref }}'
+  cancel-in-progress: true
+
 jobs:
   rustfmt:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: bump version')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -40,6 +45,7 @@ jobs:
         if: steps.check_rust.outputs.rust == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: '1.95.0'
           components: rustfmt
 
       - name: run cargo fmt

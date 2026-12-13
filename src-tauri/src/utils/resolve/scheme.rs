@@ -297,6 +297,8 @@ fn confirm_scheme_import_dialog(_title: &str, _message: &str) -> bool {
     false
 }
 
+static SCHEME_CONFIRM_IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub(super) async fn resolve_scheme(param: &str) -> Result<()> {
     let param_str = if param.starts_with("[") && param.len() > 4 {
         param
@@ -346,6 +348,26 @@ pub(super) async fn resolve_scheme(param: &str) -> Result<()> {
         name.as_deref(),
         !had_current_profile,
     );
+
+    if SCHEME_CONFIRM_IN_FLIGHT
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        )
+        .is_err()
+    {
+        logging!(
+            warn,
+            Type::Config,
+            "已有深链订阅导入确认框正在等待用户响应，跳过并发弹窗请求: {masked_url}"
+        );
+        return Ok(());
+    }
+    scopeguard::defer! {
+        SCHEME_CONFIRM_IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
+    }
 
     let confirmed = tokio::task::spawn_blocking(move || confirm_scheme_import_dialog(&title, &body))
         .await
@@ -477,7 +499,7 @@ async fn import_subscription(url: &str, name: Option<&String>) {
 }
 
 async fn fetch_profile_item(url: &str, name: Option<&String>) -> Option<PrfItem> {
-    match PrfItem::from_url(url, name, None, None).await {
+    match PrfItem::from_url_with_ssrf_policy(url, name, None, None, crate::utils::network::SsrfPolicy::Strict).await {
         Ok(item) => Some(item),
         Err(e) => {
             logging!(error, Type::Config, "failed to parse profile from url: {:?}", e);

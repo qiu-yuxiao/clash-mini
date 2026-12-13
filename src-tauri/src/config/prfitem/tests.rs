@@ -1,7 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::{PrfItem, PrfOption, normalize_custom_user_agent};
-use crate::utils::{dirs, network::validate_url_no_ssrf};
+use crate::utils::{
+    dirs,
+    network::{
+        SsrfGuardMode, SsrfPolicy, default_controlled_ports, resolve_effective_ssrf_guard, validate_url_no_ssrf,
+    },
+};
 use smartstring::alias::String;
 use tauri::Url;
 
@@ -240,6 +245,48 @@ fn test_validate_url_no_ssrf_blocks_internal_and_mapped_ips() {
     assert!(validate_url_no_ssrf(&allowed_fake_ip_v6).is_ok());
     let unresolvable_public = Url::parse("https://sub.nonexistent-airport-domain-test.example/api/v1").unwrap();
     assert!(validate_url_no_ssrf(&unresolvable_public).is_ok());
+
+    // Plan A: AllowUserPrivate 放行用户显式输入的本机/内网自建转换服务，但仍封锁自身受控端口与云元数据
+    let controlled = default_controlled_ports(&[19098]);
+    for allowed_private in [
+        "http://127.0.0.1:3001/sub",
+        "http://localhost:25500/sub",
+        "http://192.168.1.5:3001/sub",
+        "http://10.0.0.8:3001/sub",
+        "http://nas.local:3001/sub",
+        "http://100.64.1.2:3001/sub",
+        "http://[::1]:3001/sub",
+    ] {
+        let parsed = Url::parse(allowed_private).unwrap();
+        let mode = resolve_effective_ssrf_guard(&parsed, SsrfPolicy::AllowUserPrivate, controlled.clone());
+        assert!(
+            matches!(mode, Ok(SsrfGuardMode::LocalSafe { .. })),
+            "expected AllowUserPrivate to allow {allowed_private}: {mode:?}"
+        );
+    }
+
+    for blocked_even_in_allow_user_private in [
+        "http://127.0.0.1:9098/configs",
+        "http://127.0.0.1:19098/configs",
+        "http://127.0.0.1:33335/commands/visible",
+        "http://127.0.0.1:10801/",
+        "http://localhost:9098/",
+        "http://[::1]:33335/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://100.100.100.200/latest/meta-data/",
+        "http://[::ffff:169.254.169.254]/",
+        "http://[fe80::1]/sub",
+    ] {
+        let parsed = Url::parse(blocked_even_in_allow_user_private).unwrap();
+        assert!(
+            resolve_effective_ssrf_guard(&parsed, SsrfPolicy::AllowUserPrivate, controlled.clone()).is_err(),
+            "expected AllowUserPrivate to still block {blocked_even_in_allow_user_private}"
+        );
+    }
+
+    // 公网 URL 即使在 AllowUserPrivate 下也必须锁定 Strict，防止 30x/DNS Rebinding 跳转到内网
+    let public_mode = resolve_effective_ssrf_guard(&allowed_ip, SsrfPolicy::AllowUserPrivate, controlled).unwrap();
+    assert_eq!(public_mode, SsrfGuardMode::Strict);
 }
 
 #[test]

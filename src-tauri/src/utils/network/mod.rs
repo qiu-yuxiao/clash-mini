@@ -1,6 +1,8 @@
 mod ssrf;
 
+#[cfg(test)]
 pub(crate) use self::ssrf::validate_url_no_ssrf;
+pub(crate) use self::ssrf::{SsrfGuardMode, SsrfPolicy, default_controlled_ports, resolve_effective_ssrf_guard};
 
 use crate::config::Config;
 use anyhow::Result;
@@ -72,10 +74,10 @@ impl NetworkManager {
         accept_invalid_certs: bool,
         timeout_secs: Option<u64>,
         tls_root_mode: TlsRootMode,
-        ssrf_guard: bool,
+        ssrf_guard: &SsrfGuardMode,
     ) -> Result<Client> {
-        let redirect_policy = if ssrf_guard {
-            reqwest::redirect::Policy::custom(|attempt| {
+        let redirect_policy = match ssrf_guard {
+            SsrfGuardMode::Strict => reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 10 {
                     return attempt.error("too many redirects");
                 }
@@ -83,9 +85,20 @@ impl NetworkManager {
                     return attempt.error(err.to_string());
                 }
                 attempt.follow()
-            })
-        } else {
-            reqwest::redirect::Policy::limited(10)
+            }),
+            SsrfGuardMode::LocalSafe { blocked_loopback_ports } => {
+                let blocked_ports = blocked_loopback_ports.clone();
+                reqwest::redirect::Policy::custom(move |attempt| {
+                    if attempt.previous().len() >= 10 {
+                        return attempt.error("too many redirects");
+                    }
+                    if let Err(err) = ssrf::validate_url_local_safe(attempt.url(), &blocked_ports) {
+                        return attempt.error(err.to_string());
+                    }
+                    attempt.follow()
+                })
+            }
+            SsrfGuardMode::Disabled => reqwest::redirect::Policy::limited(10),
         };
 
         let mut builder = Client::builder()
@@ -99,14 +112,20 @@ impl NetworkManager {
             builder = builder.tls_backend_preconfigured(Self::static_webpki_tls_config()?);
         }
 
-        // 设置代理（直连且启用 SSRF 守卫时挂载连接期 SsrfSafeDnsResolver，消除 DNS 重绑定窗口）
+        // 设置代理（直连且启用 SSRF 守卫时挂载连接期 DNS 校验器，消除 DNS 重绑定窗口）
         if let Some(proxy_str) = proxy_url {
             let proxy = Proxy::all(proxy_str)?;
             builder = builder.proxy(proxy);
         } else {
             builder = builder.no_proxy();
-            if ssrf_guard {
-                builder = builder.dns_resolver(Arc::new(ssrf::SsrfSafeDnsResolver));
+            match ssrf_guard {
+                SsrfGuardMode::Strict => {
+                    builder = builder.dns_resolver(Arc::new(ssrf::SsrfSafeDnsResolver));
+                }
+                SsrfGuardMode::LocalSafe { .. } => {
+                    builder = builder.dns_resolver(Arc::new(ssrf::LocalSafeDnsResolver));
+                }
+                SsrfGuardMode::Disabled => {}
             }
         }
 
@@ -135,6 +154,7 @@ impl NetworkManager {
             return Ok(config.clone());
         }
         let root_store = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        #[allow(deprecated)]
         let mut config =
             rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()?
@@ -179,7 +199,7 @@ impl NetworkManager {
             user_agent,
             accept_invalid_certs,
             TlsRootMode::PlatformVerifier,
-            false,
+            &SsrfGuardMode::Disabled,
         )
         .await
     }
@@ -193,7 +213,7 @@ impl NetworkManager {
         user_agent: Option<String>,
         accept_invalid_certs: bool,
         tls_root_mode: TlsRootMode,
-        ssrf_guard: bool,
+        ssrf_guard: &SsrfGuardMode,
     ) -> Result<HttpResponse> {
         let mut parsed = Url::parse(url)?;
         let mut extra_headers = HeaderMap::new();
@@ -271,7 +291,7 @@ impl NetworkManager {
         user_agent: Option<String>,
         accept_invalid_certs: bool,
         tls_root_mode: TlsRootMode,
-        ssrf_guard: bool,
+        ssrf_guard: &SsrfGuardMode,
     ) -> Result<Client> {
         let proxy_url: Option<std::string::String> = match proxy_type {
             ProxyType::None => None,
@@ -310,6 +330,27 @@ impl NetworkManager {
         )
     }
 
+    pub(crate) async fn get_with_ssrf_mode(
+        &self,
+        url: &str,
+        proxy_type: ProxyType,
+        timeout_secs: Option<u64>,
+        user_agent: Option<String>,
+        accept_invalid_certs: bool,
+        ssrf_mode: SsrfGuardMode,
+    ) -> Result<HttpResponse> {
+        self.get_internal(
+            url,
+            proxy_type,
+            timeout_secs,
+            user_agent,
+            accept_invalid_certs,
+            ssrf_mode,
+        )
+        .await
+    }
+
+    #[cfg(test)]
     pub async fn get_with_ssrf_guard(
         &self,
         url: &str,
@@ -318,8 +359,15 @@ impl NetworkManager {
         user_agent: Option<String>,
         accept_invalid_certs: bool,
     ) -> Result<HttpResponse> {
-        self.get_internal(url, proxy_type, timeout_secs, user_agent, accept_invalid_certs, true)
-            .await
+        self.get_with_ssrf_mode(
+            url,
+            proxy_type,
+            timeout_secs,
+            user_agent,
+            accept_invalid_certs,
+            SsrfGuardMode::Strict,
+        )
+        .await
     }
 
     async fn get_internal(
@@ -329,7 +377,7 @@ impl NetworkManager {
         timeout_secs: Option<u64>,
         user_agent: Option<String>,
         accept_invalid_certs: bool,
-        ssrf_guard: bool,
+        ssrf_guard: SsrfGuardMode,
     ) -> Result<HttpResponse> {
         let platform_result = self
             .get_with_tls_mode(
@@ -339,7 +387,7 @@ impl NetworkManager {
                 user_agent.clone(),
                 accept_invalid_certs,
                 TlsRootMode::PlatformVerifier,
-                ssrf_guard,
+                &ssrf_guard,
             )
             .await;
 
@@ -353,7 +401,7 @@ impl NetworkManager {
                     user_agent,
                     accept_invalid_certs,
                     TlsRootMode::StaticWebpkiRoots,
-                    ssrf_guard,
+                    &ssrf_guard,
                 )
                 .await
                 .map_err(|fallback_err| {
@@ -437,7 +485,7 @@ mod tests {
         let url = format!("http://{addr}/sub");
         let nm = NetworkManager::new();
         let resp_default = nm
-            .get_internal(&url, ProxyType::None, Some(5), None, false, false)
+            .get_internal(&url, ProxyType::None, Some(5), None, false, SsrfGuardMode::Disabled)
             .await
             .unwrap();
         assert_eq!(resp_default.text_with_charset().unwrap(), "ok");
@@ -449,7 +497,7 @@ mod tests {
                 Some(5),
                 Some("MyAirportUA/2.0".into()),
                 false,
-                false,
+                SsrfGuardMode::Disabled,
             )
             .await
             .unwrap();

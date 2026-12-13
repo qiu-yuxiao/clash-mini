@@ -222,7 +222,7 @@ fn merge_direct_import_mapping(existing: &mut Mapping, mut incoming: Mapping) {
     }
 }
 
-pub(super) const MAX_YAML_SIZE: usize = 50 * 1024 * 1024; // 50MB YAML 解析上限
+pub(super) const MAX_YAML_SIZE: usize = 20 * 1024 * 1024; // 20MB YAML 解析上限
 
 /// 合并后的增强项 ID 集合
 pub(super) struct EnhanceItems {
@@ -399,7 +399,7 @@ impl PrfItem {
         }
 
         if url_trimmed.len() > MAX_YAML_SIZE {
-            bail!("subscription content exceeds maximum allowed size (50MB)");
+            bail!("subscription content exceeds maximum allowed size (20MB)");
         }
 
         let (parsed, _) = crate::utils::resolve::universal_parser::parse_subscription_payload(url)

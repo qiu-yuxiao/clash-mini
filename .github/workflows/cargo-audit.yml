@@ -22,29 +22,24 @@ permissions:
 env:
   HUSKY: 0
 
+concurrency:
+  group: '${{ github.workflow }} - ${{ github.ref }}'
+  cancel-in-progress: true
+
 jobs:
   audit:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-
-    runs-on: ${{ matrix.os }}
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: bump version')
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
 
-      - name: Install Rust Stable
+      - name: Install Rust 1.95.0
         uses: dtolnay/rust-toolchain@stable
-
-      - name: Run Cargo Audit
-        uses: rustsec/audit-check@v2
         with:
-          token: ${{ secrets.WORKFLOW_AUDIT_TOKEN || secrets.GITHUB_TOKEN }}
+          toolchain: '1.95.0'
 
       - name: Run Cargo Deny
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          command: check bans sources
+          command: check advisories bans sources

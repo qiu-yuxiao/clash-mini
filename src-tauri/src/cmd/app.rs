@@ -54,12 +54,12 @@ fn resolve_antivirus_guide_path() -> Option<PathBuf> {
 
 /// 在系统文件管理器中打开并高亮选中指定文件或目录（限定在应用数据/日志/资源目录内，P3-8）
 fn normalize_scope_path(path: &Path) -> std::result::Result<PathBuf, std::string::String> {
-    if let Ok(canon) = std::fs::canonicalize(path) {
+    if let Ok(canon) = dunce::canonicalize(path) {
         return Ok(canon);
     }
     if let Some(parent) = path.parent()
         && let Some(name) = path.file_name()
-        && let Ok(canon_parent) = std::fs::canonicalize(parent)
+        && let Ok(canon_parent) = dunce::canonicalize(parent)
     {
         return Ok(canon_parent.join(name));
     }
@@ -72,7 +72,7 @@ fn validate_show_in_folder_target(
 ) -> std::result::Result<PathBuf, std::string::String> {
     let normalized_target = normalize_scope_path(target)?;
     for root in allowed_roots {
-        if let Ok(normalized_root) = std::fs::canonicalize(root)
+        if let Ok(normalized_root) = dunce::canonicalize(root)
             && normalized_target.starts_with(&normalized_root)
         {
             return Ok(normalized_target);
@@ -228,8 +228,17 @@ mod tests {
         assert!(fs::write(&outside_file, b"nope").is_ok());
 
         let allowed = vec![app_dir];
-        assert!(validate_show_in_folder_target(&diag_zip, &allowed).is_ok());
+        let resolved_res = validate_show_in_folder_target(&diag_zip, &allowed);
+        assert!(resolved_res.is_ok());
         assert!(validate_show_in_folder_target(&diag_dir, &allowed).is_ok());
+        #[cfg(windows)]
+        if let Ok(resolved_zip) = resolved_res {
+            assert!(
+                !resolved_zip.to_string_lossy().starts_with(r"\\?\"),
+                "explorer /select 不接受 verbatim \\\\?\\ 前缀: {}",
+                resolved_zip.display()
+            );
+        }
         assert!(validate_show_in_folder_target(&outside_file, &allowed).is_err());
 
         let traversal = diag_dir.join("..").join("..").join("outside").join("secret.txt");

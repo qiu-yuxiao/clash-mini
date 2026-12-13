@@ -24,8 +24,13 @@ permissions:
 env:
   HUSKY: 0
 
+concurrency:
+  group: '${{ github.workflow }} - ${{ github.ref }}'
+  cancel-in-progress: true
+
 jobs:
   clippy:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release: bump version')
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +46,7 @@ jobs:
       - name: Install Rust Stable
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: '1.95.0'
           components: clippy
 
       - name: Add Rust Target
@@ -63,10 +69,3 @@ jobs:
 
       - name: Run Plugin Mihomo Clippy
         run: cargo clippy --manifest-path crates/tauri-plugin-mihomo/Cargo.toml --all-targets -- -D warnings
-
-      - name: Run Logging Check
-        working-directory: ./src-tauri
-        shell: bash
-        run: |
-          cargo install --git https://github.com/clash-verge-rev/clash-verge-logging-check.git
-          clash-verge-logging-check

@@ -170,6 +170,8 @@ const PINNED_SHA256 = {
     '55a4f48c61c9800573ea893b9098e7780c269a3fae804776338d96e91500fd2d',
   'enableLoopback.exe':
     'f0c328376bd5ae0ef3b0eb19ac1f343c24a9abfe7bc1008d3b2f6ef3573d04d1',
+  'NSIS_Simple_Service_Plugin_Unicode_1.30.zip':
+    '58a58f257fc5906e3a0215f67ae7a72f468a8d7d7d3019065423eb704fbfaf66',
 }
 
 function requirePinnedSha256(assetName) {
@@ -469,8 +471,18 @@ const resolvePlugin = async () => {
   await fsp.mkdir(tempDir, { recursive: true })
   if (!FORCE && fs.existsSync(pluginPath)) return
   try {
+    const expectedSha256 = requirePinnedSha256(
+      'NSIS_Simple_Service_Plugin_Unicode_1.30.zip',
+    )
+    if (fs.existsSync(tempZip) && expectedSha256) {
+      const existingBuf = await fsp.readFile(tempZip)
+      const actualHex = createHash('sha256').update(existingBuf).digest('hex')
+      if (actualHex !== expectedSha256.toLowerCase()) {
+        await fsp.rm(tempZip, { force: true })
+      }
+    }
     if (!fs.existsSync(tempZip)) {
-      await downloadFile(url, tempZip)
+      await downloadFile(url, tempZip, expectedSha256)
     }
     const zip = new AdmZip(tempZip)
     zip

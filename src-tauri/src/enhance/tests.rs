@@ -1146,6 +1146,10 @@ dns:
   enable: true
 sniffer:
   enable: false
+global-client-fingerprint: chrome
+keep-alive-interval: 15
+keep-alive-idle: 60
+geodata-mode: true
 "#,
     )
     .unwrap();
@@ -1158,9 +1162,16 @@ sniffer:
     assert!(sanitized.get("authentication").is_none());
     assert!(sanitized.get("bind-address").is_none());
     assert!(sanitized.get("external-controller-tls").is_none());
+    assert!(sanitized.get("geodata-mode").is_none());
     assert!(sanitized.get("proxies").is_some());
     assert!(sanitized.get("dns").is_some());
     assert!(sanitized.get("sniffer").is_some());
+    assert_eq!(
+        sanitized.get("global-client-fingerprint").and_then(Value::as_str),
+        Some("chrome")
+    );
+    assert_eq!(sanitized.get("keep-alive-interval").and_then(Value::as_u64), Some(15));
+    assert_eq!(sanitized.get("keep-alive-idle").and_then(Value::as_u64), Some(60));
 
     // strip_dangerous_runtime_keys 在配置末端无条件将 mode: script 收敛为 rule，并移除高危控制键
     let mut dangerous_tail = Mapping::new();

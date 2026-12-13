@@ -30,10 +30,15 @@ pub struct Config {
     runtime_config: Draft<IRuntime>,
 }
 
+static CONFIG_GLOBAL: OnceCell<Config> = OnceCell::const_new();
+
 impl Config {
+    pub fn try_global() -> Option<&'static Self> {
+        CONFIG_GLOBAL.get()
+    }
+
     pub async fn global() -> &'static Self {
-        static CONFIG: OnceCell<Config> = OnceCell::const_new();
-        CONFIG
+        CONFIG_GLOBAL
             .get_or_init(|| async {
                 Self {
                     clash_config: Draft::new(IClashTemp::new().await),

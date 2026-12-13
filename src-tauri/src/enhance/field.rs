@@ -21,7 +21,7 @@ pub const HANDLE_FIELDS: [&str; 12] = [
 pub const DEFAULT_FIELDS: [&str; 5] = ["proxies", "proxy-providers", "proxy-groups", "rule-providers", "rules"];
 
 /// 外部订阅允许保留的顶层白名单键（P0-1c）：阻断恶意订阅注入 `listeners`/`hosts`/`script`/`tun`/`authentication` 等高危配置
-pub const SUBSCRIPTION_ALLOWED_TOP_KEYS: [&str; 9] = [
+pub const SUBSCRIPTION_ALLOWED_TOP_KEYS: [&str; 12] = [
     "proxies",
     "proxy-providers",
     "rule-providers",
@@ -31,6 +31,9 @@ pub const SUBSCRIPTION_ALLOWED_TOP_KEYS: [&str; 9] = [
     "profile",
     "find-process-mode",
     "unified-delay",
+    "global-client-fingerprint",
+    "keep-alive-interval",
+    "keep-alive-idle",
 ];
 
 /// 运行时配置末端兜底剥离的高危控制键（无论来源均禁止透传给内核）
