@@ -1,3 +1,22 @@
+## v3.7.5
+
+### 🛡️ 路径兼容修复、SSRF 边界分级、Rust 依赖漏洞修补与 CI 收敛（BUG-436）
+
+- **`show_in_folder` Windows 路径兼容修复**：
+  - `src-tauri/src/cmd/app.rs` 使用 `dunce::canonicalize` 替代 `std::fs::canonicalize`，避免 Windows `\\?\` UNC 扩展前缀干扰资源管理器定位并补充回归单测。
+- **SSRF 边界分级与深链确认弹窗防重入**：
+  - `utils/network/ssrf.rs`、`utils/network/mod.rs` 与 `config/prfitem/remote.rs` 区分 `Strict`/`AllowUserPrivate` 策略：用户界面手动输入的私网/局域网/环回自建订阅服务（如 `Sub-Store`/`subconverter`）允许正常拉取，`clash://` 深链与公网 URL 重定向/DNS-Rebinding 继续严格拦截；受控端口（`10801`/`10802`/`10803`/`9098`/`33335`/`33336` 及运行时端口）与云元数据地址（`169.254.0.0/16`、`100.100.100.200`、`fe80::/10`、`0.0.0.0/8`）全路径阻断；
+  - `utils/resolve/scheme.rs` 为深链二次确认框增加 `SCHEME_CONFIRM_IN_FLIGHT` 原子防重入守卫。
+- **YAML 解析保护与订阅白名单微调**：
+  - `universal_parser/containers.rs` 与 `prfitem/mod.rs` 移除脆弱的人工别名计数扫描，依赖 `serde_yaml_ng` 原生递归深度与跳转预算防护，并将 `MAX_YAML_SIZE` 收紧至 `20MB`；
+  - `enhance/field.rs` 将 `SUBSCRIPTION_ALLOWED_TOP_KEYS` 由 9 项扩充至 12 项，放行 `global-client-fingerprint`/`keep-alive-interval`/`keep-alive-idle`。
+- **供应链校验补齐、Rust 依赖漏洞修复与 CI 收敛**：
+  - `scripts/prebuild.mjs` 为 `NSIS_Simple_Service_Plugin_Unicode_1.30.zip`（`SimpleSC.dll`）补充 SHA-256 固定校验；
+  - 升级 `zip` 至 `9.4.1`（`default-features = false, features = ["deflate"]`，同步适配 `core_updater/mod.rs`）并执行受控 `cargo update`，修补 `rustls`/`rustls-webpki`/`webpki-roots`/`h2`/`tokio`/`serde_json`/`url`/`anyhow`/`cookie`/`crossbeam-epoch`/`rkyv`/`clipboard-win`/`quick-xml`/`tauri-plugin-updater` 等已知 CVE，同步更新 `deny.toml`；
+  - 移除冗余 `cross_check.yaml` 与过严字符串检查 `clash-verge-logging-check`，将 `cargo-audit.yml` 迁至 `ubuntu-latest` + `cargo-deny-action@v2`（`--locked`）并统一工作流 `concurrency`/Rust `1.95.0` 工具链，简化 `verify.py` 易碎文案正则并同步更新 `clash_mini_agreements.md`。
+
+---
+
 ## v3.7.4
 
 ### 🛡️ TUN/服务模式内核更新一致化、外部控制器 CORS 收敛、本地配置分流与 CI/发布防线加固（BUG-435）
