@@ -60,15 +60,6 @@ jobs:
           node-version: '24.16.0'
           cache: 'pnpm'
 
-      - name: Restore pnpm cache
-        if: steps.check_frontend.outputs.frontend == 'true'
-        uses: actions/cache@v5
-        with:
-          path: ~/.pnpm-store
-          key: "pnpm-shared-stable-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}"
-          restore-keys: |
-            pnpm-shared-stable-${{ runner.os }}-
-
       - run: pnpm install --frozen-lockfile
         if: steps.check_frontend.outputs.frontend == 'true'
 

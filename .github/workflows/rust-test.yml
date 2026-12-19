@@ -49,23 +49,16 @@ jobs:
           toolchain: '1.95.0'
           targets: x86_64-pc-windows-msvc
 
-      - name: Install Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24.16.0'
-
       - uses: pnpm/action-setup@v6
         name: Install pnpm
         with:
           run_install: false
 
-      - name: Pnpm Cache
-        uses: actions/cache@v5
+      - name: Install Node
+        uses: actions/setup-node@v6
         with:
-          path: ~/.pnpm-store
-          key: 'pnpm-shared-stable-windows-x64-${{ hashFiles(''pnpm-lock.yaml'') }}'
-          restore-keys: |
-            pnpm-shared-stable-windows-x64-
+          node-version: '24.16.0'
+          cache: 'pnpm'
 
       - name: Prepare prebuild resources and dist stub
         shell: bash
@@ -81,12 +74,13 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/dev' }}
-          prefix-key: 'v1-rust'
-          key: 'rust-shared-stable-windows-x64'
+          prefix-key: 'v2-rust'
+          shared-key: 'clash-mini-test-win-x64'
+          add-job-id-key: false
           workspaces: |
             . -> target
           cache-all-crates: true
-          cache-workspace-crates: true
+          cache-workspace-crates: false
 
       - name: Run Rust Unit Tests
         env:

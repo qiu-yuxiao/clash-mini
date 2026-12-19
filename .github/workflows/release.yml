@@ -109,45 +109,34 @@ jobs:
       - name: Add Rust Target
         run: rustup target add x86_64-pc-windows-msvc
 
-      - name: Rust Cache
+      - name: Rust Cache (Release Deps)
         uses: Swatinem/rust-cache@v2
         with:
-          save-if: true
-          prefix-key: 'v1-rust'
-          key: 'rust-shared-stable-windows-x64'
+          prefix-key: 'v2-rust'
+          shared-key: 'clash-mini-release-win-x64'
+          add-job-id-key: false
+          lookup-only: true
           workspaces: |
             . -> target
           cache-all-crates: true
-          cache-workspace-crates: true
-
-      - name: Install Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24.16.0'
+          cache-workspace-crates: false
 
       - uses: pnpm/action-setup@v6
         name: Install pnpm
         with:
           run_install: false
 
-      - name: Pnpm Cache
-        uses: actions/cache@v5
+      - name: Install Node
+        uses: actions/setup-node@v6
         with:
-          path: ~/.pnpm-store
-          key: 'pnpm-shared-stable-windows-x64'
-          restore-keys: |
-            pnpm-shared-stable-windows-x64
+          node-version: '24.16.0'
+          cache: 'pnpm'
 
       - name: Pnpm install and build
         run: |
           pnpm install --frozen-lockfile
           pnpm run prebuild x86_64-pc-windows-msvc
           pnpm run web:build
-
-      - name: Run Rust unit tests
-        env:
-          CLASH_MINI_TEST_LINK: '1'
-        run: cargo test --lib --workspace
 
       # Tauri build → 生成 setup.exe 并自动签名（如果私钥环境变量已设置）
       - name: Tauri build (generates setup.exe)
@@ -248,12 +237,66 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         continue-on-error: true
 
+  # ========== 第 2b 步：并行执行 Rust 单元测试（不阻塞 build 关键路径）==========
+  test:
+    name: Rust Unit Tests (Windows x64)
+    needs: [validate]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust Stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.95.0'
+          targets: x86_64-pc-windows-msvc
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          run_install: false
+
+      - name: Install Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24.16.0'
+          cache: 'pnpm'
+
+      - name: Prepare prebuild resources and dist stub
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run prebuild x86_64-pc-windows-msvc
+          mkdir -p dist
+          if [ ! -f dist/index.html ]; then
+            echo '<!doctype html><html></html>' > dist/index.html
+          fi
+
+      - name: Rust Cache (Test Deps)
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: 'v2-rust'
+          shared-key: 'clash-mini-test-win-x64'
+          add-job-id-key: false
+          lookup-only: true
+          workspaces: |
+            . -> target
+          cache-all-crates: true
+          cache-workspace-crates: false
+
+      - name: Run Rust unit tests
+        env:
+          CLASH_MINI_TEST_LINK: '1'
+        run: cargo test --lib --workspace
+
   # ========== 第 3 步：上传 latest.json 并公开正式 Release（1 分钟）==========
   # ⚠️ 先生成并上传 latest.json 至 Draft Release，再一次性切换 draft=false 原子公开，
   #    消除客户端在编译期/发布间隙提前发现新版本却下载失败的时间差（BUG-426）
   publish:
     name: Upload Manifest & Publish Release
-    needs: [build]
+    needs: [build, test]
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

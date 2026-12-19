@@ -1,0 +1,82 @@
+name: Warm Release Cache
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 */5 * *'
+  push:
+    branches: [dev]
+    paths:
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'src-tauri/Cargo.toml'
+      - 'crates/**/Cargo.toml'
+      - 'rust-toolchain.toml'
+      - '.cargo/config.toml'
+      - '.github/workflows/release-cache-warm.yml'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+  HUSKY: 0
+
+concurrency:
+  group: '${{ github.workflow }} - ${{ github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  warm-release-cache:
+    name: Warm Release Cache (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust Stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.95.0'
+          targets: x86_64-pc-windows-msvc
+
+      - name: Add Rust Target
+        run: rustup target add x86_64-pc-windows-msvc
+
+      - name: Rust Cache (Release Deps)
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+          prefix-key: 'v2-rust'
+          shared-key: 'clash-mini-release-win-x64'
+          add-job-id-key: false
+          workspaces: |
+            . -> target
+          cache-all-crates: true
+          cache-workspace-crates: false
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          run_install: false
+
+      - name: Install Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24.16.0'
+          cache: 'pnpm'
+
+      - name: Prepare prebuild resources and dist stub
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run prebuild x86_64-pc-windows-msvc
+          mkdir -p dist
+          if [ ! -f dist/index.html ]; then
+            echo '<!doctype html><html></html>' > dist/index.html
+          fi
+
+      - name: Build release dependencies to warm cache
+        run: cargo build --release --target x86_64-pc-windows-msvc --package clash-mini
