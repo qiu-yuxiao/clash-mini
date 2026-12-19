@@ -7,17 +7,6 @@ macro_rules! revise {
     };
 }
 
-// if key not exists then append value
-#[allow(unused_macros)]
-macro_rules! append {
-    ($map: expr, $key: expr, $val: expr) => {
-        let ret_key = Value::String($key.into());
-        if !$map.contains_key(&ret_key) {
-            $map.insert(ret_key, Value::from($val));
-        }
-    };
-}
-
 // `use_tun`(两参) 已删除（C-1）：三态改造后主入口为 `use_tun_with_sniffer`，
 // 旧两参签名失去生产意义，仅测试曾引用，已改为 `use_tun_with_sniffer(cfg, enable, None)`。
 

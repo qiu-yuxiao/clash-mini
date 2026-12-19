@@ -88,7 +88,6 @@ bitflags! {
         const LAUNCH = 1 << 3;
         const SYS_PROXY = 1 << 4;
         const SYSTRAY_ICON = 1 << 5;
-        const LANGUAGE = 1 << 11;
         const LOG_LEVEL = 1 << 12;
         const LOG_FILE = 1 << 13;
         const ALWAYS_ON_TOP = 1 << 14;
@@ -110,7 +109,6 @@ fn determine_update_flags(old_config: &IVerge, patch: &IVerge, resets: VergePatc
     let pac = patch.proxy_auto_config;
     let pac_content = &patch.pac_file_content;
     let proxy_bypass = &patch.system_proxy_bypass;
-    let language = &patch.language;
     let mixed_port = patch.verge_mixed_port;
     let socks_enabled = patch.verge_socks_enabled;
     let socks_port = patch.verge_socks_port;
@@ -194,9 +192,6 @@ fn determine_update_flags(old_config: &IVerge, patch: &IVerge, resets: VergePatc
     {
         update_flags.insert(UpdateFlags::SYS_PROXY);
     }
-    if language.is_some() {
-        update_flags.insert(UpdateFlags::LANGUAGE);
-    }
     if log_level.is_some() {
         update_flags.insert(UpdateFlags::LOG_LEVEL);
     }
@@ -243,11 +238,6 @@ async fn process_terminated_flags(update_flags: UpdateFlags, patch: &IVerge) -> 
         // WARNING: ALWAYS pass patch.enable_auto_launch directly to update_launch.
         // DO NOT rely on update_launch querying latest_arc() during configuration patching because the draft config has not been applied yet.
         autostart::update_launch(patch.enable_auto_launch).await?;
-    }
-    if update_flags.contains(UpdateFlags::LANGUAGE)
-        && let Some(language) = &patch.language
-    {
-        clash_verge_i18n::set_locale(language.as_str());
     }
     // SYS_PROXY 已提前至 CLASH_CONFIG 之前执行（见上方注释），此处不再重复。
     if update_flags.contains(UpdateFlags::SYSTRAY_ICON) {

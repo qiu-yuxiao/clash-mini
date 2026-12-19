@@ -265,7 +265,6 @@ fn format_scheme_confirm_texts(
     }
 }
 
-#[cfg(windows)]
 fn confirm_scheme_import_dialog(title: &str, message: &str) -> bool {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt as _;
@@ -290,11 +289,6 @@ fn confirm_scheme_import_dialog(title: &str, message: &str) -> bool {
         )
     };
     ret == IDYES
-}
-
-#[cfg(not(windows))]
-fn confirm_scheme_import_dialog(_title: &str, _message: &str) -> bool {
-    false
 }
 
 static SCHEME_CONFIRM_IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

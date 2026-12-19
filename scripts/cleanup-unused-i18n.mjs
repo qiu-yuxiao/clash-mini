@@ -4,23 +4,14 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
-import yaml from 'js-yaml'
 import ts from 'typescript'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 const FRONTEND_LOCALES_DIR = path.resolve(__dirname, '../src/locales')
-const BACKEND_LOCALES_DIR = path.resolve(
-  __dirname,
-  '../crates/clash-verge-i18n/locales',
-)
 const DEFAULT_FRONTEND_SOURCE_DIRS = [path.resolve(__dirname, '../src')]
-const DEFAULT_BACKEND_SOURCE_DIRS = [
-  path.resolve(__dirname, '../src-tauri'),
-  path.resolve(__dirname, '../crates'),
-]
-const EXCLUDE_USAGE_DIRS = [FRONTEND_LOCALES_DIR, BACKEND_LOCALES_DIR]
+const EXCLUDE_USAGE_DIRS = [FRONTEND_LOCALES_DIR]
 const DEFAULT_BASELINE_LANG = 'zh'
 const IGNORE_DIR_NAMES = new Set([
   '.git',
@@ -51,7 +42,6 @@ const FRONTEND_EXTENSIONS = new Set([
   '.vue',
   '.json',
 ])
-const BACKEND_EXTENSIONS = new Set(['.rs'])
 
 const TS_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'])
 
@@ -88,12 +78,7 @@ const NOTICE_SERVICE_IDENTIFIERS = new Set([
   '../services/notice-service',
 ])
 
-const WHITELIST_KEYS = new Set([
-  'theme.light',
-  'theme.dark',
-  'theme.system',
-  '_version',
-])
+const WHITELIST_KEYS = new Set(['theme.light', 'theme.dark', 'theme.system'])
 
 const MAX_PREVIEW_ENTRIES = 40
 const dynamicKeyCache = new Map()
@@ -110,7 +95,7 @@ function printUsage() {
 Options:
   --apply            Write locale files with unused keys removed (default: report only)
   --align            Align locale structure/order using the baseline locale
-  --baseline <lang>  Baseline locale file name for frontend/backend (default: ${DEFAULT_BASELINE_LANG})
+  --baseline <lang>  Baseline locale file name for frontend (default: ${DEFAULT_BASELINE_LANG})
   --keep-extra       Preserve keys that exist only in non-baseline locales when aligning
   --no-backup        Skip creating \`.bak\` backups when applying changes
   --report <path>    Write a JSON report to the given path
@@ -159,7 +144,7 @@ function parseArgs(argv) {
         if (!next) {
           throw new Error('--baseline requires a locale name (e.g. en)')
         }
-        options.baseline = next.replace(/\.(json|ya?ml)$/i, '')
+        options.baseline = next.replace(/\.json$/i, '')
         i += 1
         break
       }
@@ -685,45 +670,6 @@ function collectUsedKeysFromTextFile(file, baselineNamespaces, usedKeys) {
   }
 }
 
-function readRustStringLiteral(source, startIndex) {
-  const slice = source.slice(startIndex)
-  if (slice.startsWith('"')) {
-    const match = slice.match(/^"(?:\\.|[^"\\])*"/)
-    if (!match) return null
-    return match[0].slice(1, -1)
-  }
-  if (slice.startsWith('r')) {
-    const match = slice.match(/^r(#+)?"([\s\S]*?)"\1/)
-    if (!match) return null
-    return match[2]
-  }
-  return null
-}
-
-function collectUsedKeysFromRustFile(
-  file,
-  baselineNamespaces,
-  usedKeys,
-  _dynamicPrefixes,
-) {
-  const pattern = /\b(?:[A-Za-z_][\w:]*::)?t!\s*\(/g
-  let match
-  while ((match = pattern.exec(file.content))) {
-    let index = match.index + match[0].length
-    while (index < file.content.length && /\s/.test(file.content[index])) {
-      index += 1
-    }
-    const key = readRustStringLiteral(file.content, index)
-    if (key) {
-      addKeyIfValid(key, usedKeys, baselineNamespaces, {
-        forceNamespace: true,
-      })
-    }
-  }
-
-  collectUsedKeysFromTextFile(file, baselineNamespaces, usedKeys)
-}
-
 function collectUsedI18nKeys(sourceFiles, baselineNamespaces) {
   const usedKeys = new Set()
   const dynamicPrefixes = new Set()
@@ -731,13 +677,6 @@ function collectUsedI18nKeys(sourceFiles, baselineNamespaces) {
   for (const file of sourceFiles) {
     if (TS_EXTENSIONS.has(file.extension)) {
       collectUsedKeysFromTsFile(
-        file,
-        baselineNamespaces,
-        usedKeys,
-        dynamicPrefixes,
-      )
-    } else if (file.extension === '.rs') {
-      collectUsedKeysFromRustFile(
         file,
         baselineNamespaces,
         usedKeys,
@@ -920,10 +859,6 @@ function writeReport(reportPath, data) {
   fs.writeFileSync(reportPath, `${payload}\n`, 'utf8')
 }
 
-function isPlainObject(value) {
-  return value && typeof value === 'object' && !Array.isArray(value)
-}
-
 function loadFrontendLocales() {
   if (!fs.existsSync(FRONTEND_LOCALES_DIR)) {
     throw new Error(`Locales directory not found: ${FRONTEND_LOCALES_DIR}`)
@@ -994,51 +929,6 @@ function loadFrontendLocales() {
       dir: localeDir,
       format: 'multi-file',
       files: namespaceEntries,
-      data,
-    })
-  }
-
-  locales.sort((a, b) => a.name.localeCompare(b.name))
-  return locales
-}
-
-function loadBackendLocales() {
-  if (!fs.existsSync(BACKEND_LOCALES_DIR)) {
-    return []
-  }
-
-  const entries = fs.readdirSync(BACKEND_LOCALES_DIR, { withFileTypes: true })
-  const locales = []
-
-  for (const entry of entries) {
-    if (!entry.isFile()) continue
-    if (entry.name.endsWith('.bak') || entry.name.endsWith('.old')) {
-      continue
-    }
-    if (!/\.(ya?ml)$/i.test(entry.name)) continue
-
-    const localePath = path.join(BACKEND_LOCALES_DIR, entry.name)
-    const name = entry.name.replace(/\.(ya?ml)$/i, '')
-    const raw = fs.readFileSync(localePath, 'utf8')
-    let data
-    try {
-      const parsed = yaml.load(raw)
-      data = isPlainObject(parsed) ? parsed : {}
-    } catch (error) {
-      console.warn(`Warning: failed to parse ${localePath}: ${error.message}`)
-      data = {}
-    }
-
-    locales.push({
-      name,
-      dir: BACKEND_LOCALES_DIR,
-      format: 'yaml-file',
-      files: [
-        {
-          namespace: 'translation',
-          path: localePath,
-        },
-      ],
       data,
     })
   }
@@ -1145,15 +1035,6 @@ function writeLocale(locale, data, options) {
   let success = false
 
   try {
-    if (locale.format === 'yaml-file') {
-      const target = locale.files[0].path
-      backupIfNeeded(target, backups, options)
-      const serialized = yaml.dump(data ?? {}, { lineWidth: -1, noRefs: true })
-      fs.writeFileSync(target, `${serialized.trimEnd()}\n`, 'utf8')
-      success = true
-      return
-    }
-
     if (locale.format === 'single-file') {
       const target = locale.files[0].path
       backupIfNeeded(target, backups, options)
@@ -1415,12 +1296,6 @@ function main() {
       locales: loadFrontendLocales(),
       sourceDirs: DEFAULT_FRONTEND_SOURCE_DIRS,
       supportedExtensions: FRONTEND_EXTENSIONS,
-    },
-    {
-      label: 'backend',
-      locales: loadBackendLocales(),
-      sourceDirs: DEFAULT_BACKEND_SOURCE_DIRS,
-      supportedExtensions: BACKEND_EXTENSIONS,
     },
   ].filter((group) => group.locales.length > 0)
 

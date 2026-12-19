@@ -1,15 +1,12 @@
-//! 语言码解析与本地化回退工具 crate。
-//! 注：`crates/clash-verge-i18n/locales/*.yml` 仅作为 `rust-i18n::available_locales!()` 的编译期语言清单占位文件，
-//! 全部真实界面翻译词条统一维护在前端 `src/locales/`。
-
-use rust_i18n::i18n;
-use std::borrow::Cow;
-use std::sync::LazyLock;
+//! 纯语言码解析与系统语言检测 crate。
+//! 前端 `src/locales/` 为唯一多语种翻译词条源；后端仅两处原生 Win32 弹窗
+//! （`core/tray/mod.rs` 托盘气泡、`utils/resolve/scheme.rs` 深链确认框）内置硬编码多语种文案。
 
 const DEFAULT_LANGUAGE: &str = "zh";
-i18n!("locales", fallback = "zh");
 
-static SUPPORTED_LOCALES: LazyLock<Vec<Cow<'static, str>>> = LazyLock::new(|| rust_i18n::available_locales!());
+pub const SUPPORTED_LOCALES: &[&str] = &[
+    "ar", "de", "en", "es", "fa", "id", "jp", "ko", "ru", "tr", "tt", "zh", "zhtw",
+];
 
 #[inline]
 fn locale_alias(locale: &str) -> Option<&'static str> {
@@ -22,7 +19,7 @@ fn locale_alias(locale: &str) -> Option<&'static str> {
 }
 
 #[inline]
-fn resolve_supported_language(language: &str) -> Option<Cow<'static, str>> {
+fn resolve_supported_language(language: &str) -> Option<&'static str> {
     if language.is_empty() {
         return None;
     }
@@ -31,78 +28,43 @@ fn resolve_supported_language(language: &str) -> Option<Cow<'static, str>> {
     for i in (1..=segments.len()).rev() {
         let prefix = segments[..i].join("-");
         if let Some(alias) = locale_alias(&prefix)
-            && let Some(found) = SUPPORTED_LOCALES.iter().find(|l| l.eq_ignore_ascii_case(alias))
+            && let Some(&found) = SUPPORTED_LOCALES.iter().find(|l| l.eq_ignore_ascii_case(alias))
         {
-            return Some(found.clone());
+            return Some(found);
         }
-        if let Some(found) = SUPPORTED_LOCALES.iter().find(|l| l.eq_ignore_ascii_case(&prefix)) {
-            return Some(found.clone());
+        if let Some(&found) = SUPPORTED_LOCALES.iter().find(|l| l.eq_ignore_ascii_case(&prefix)) {
+            return Some(found);
         }
     }
     None
 }
 
 #[inline]
-fn current_language(language: Option<&str>) -> Cow<'static, str> {
-    language
-        .filter(|lang| !lang.is_empty())
-        .and_then(resolve_supported_language)
-        .unwrap_or_else(system_language)
-}
-
-#[inline]
-pub fn system_language() -> Cow<'static, str> {
+pub fn system_language() -> &'static str {
     sys_locale::get_locale()
         .as_deref()
         .and_then(resolve_supported_language)
-        .unwrap_or(Cow::Borrowed(DEFAULT_LANGUAGE))
-}
-
-#[inline]
-pub fn sync_locale(language: Option<&str>) {
-    rust_i18n::set_locale(&current_language(language));
-}
-
-#[inline]
-pub fn set_locale(language: &str) {
-    let lang = resolve_supported_language(language).unwrap_or(Cow::Borrowed(DEFAULT_LANGUAGE));
-    rust_i18n::set_locale(&lang);
-}
-
-#[inline]
-pub fn translate(key: &str) -> Cow<'_, str> {
-    rust_i18n::t!(key)
-}
-
-#[macro_export]
-macro_rules! t {
-    ($key:expr) => {
-        $crate::translate(&$key)
-    };
-    ($key:expr, $($arg_name:ident = $arg_value:expr),*) => {
-        {
-            let mut _text = $crate::translate(&$key).into_owned();
-            $(
-                _text = _text.replace(&format!("{{{}}}", stringify!($arg_name)), &$arg_value);
-            )*
-            ::std::borrow::Cow::<'static, str>::Owned(_text)
-        }
-    };
+        .unwrap_or(DEFAULT_LANGUAGE)
 }
 
 #[cfg(test)]
 mod test {
-    use super::resolve_supported_language;
+    use super::{SUPPORTED_LOCALES, resolve_supported_language};
+
+    #[test]
+    fn test_supported_locales_count() {
+        assert_eq!(SUPPORTED_LOCALES.len(), 13);
+    }
 
     #[test]
     fn test_resolve_supported_language() {
-        assert_eq!(resolve_supported_language("en").as_deref(), Some("en"));
-        assert_eq!(resolve_supported_language("en-US").as_deref(), Some("en"));
-        assert_eq!(resolve_supported_language("zh").as_deref(), Some("zh"));
-        assert_eq!(resolve_supported_language("zh-CN").as_deref(), Some("zh"));
-        assert_eq!(resolve_supported_language("zh-Hant").as_deref(), Some("zhtw"));
-        assert_eq!(resolve_supported_language("jp").as_deref(), Some("jp"));
-        assert_eq!(resolve_supported_language("ja-JP").as_deref(), Some("jp"));
+        assert_eq!(resolve_supported_language("en"), Some("en"));
+        assert_eq!(resolve_supported_language("en-US"), Some("en"));
+        assert_eq!(resolve_supported_language("zh"), Some("zh"));
+        assert_eq!(resolve_supported_language("zh-CN"), Some("zh"));
+        assert_eq!(resolve_supported_language("zh-Hant"), Some("zhtw"));
+        assert_eq!(resolve_supported_language("jp"), Some("jp"));
+        assert_eq!(resolve_supported_language("ja-JP"), Some("jp"));
         assert_eq!(resolve_supported_language("fr"), None);
     }
 }

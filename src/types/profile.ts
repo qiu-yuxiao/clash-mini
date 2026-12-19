@@ -46,27 +46,3 @@ export interface IVergeTestItem {
   icon?: string
   url: string
 }
-export interface IAddress {
-  V4?: {
-    ip: string
-    broadcast?: string
-    netmask?: string
-  }
-  V6?: {
-    ip: string
-    broadcast?: string
-    netmask?: string
-  }
-}
-export interface INetworkInterface {
-  name: string
-  addr: IAddress[]
-  mac_addr?: string
-  index: number
-}
-
-export interface ISeqProfileConfig {
-  prepend: []
-  append: []
-  delete: []
-}

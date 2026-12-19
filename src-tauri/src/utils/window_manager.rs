@@ -46,42 +46,21 @@ const WINDOW_OPERATION_DEBOUNCE_MS: u64 = 625;
 /// 空闲判定阈值 — 超过此时间无操作，下次点击跳过防抖（立即响应）
 const WINDOW_IDLE_THRESHOLD_MS: u64 = 3000;
 
-/// 操作类型（用于分开防抖，避免不同操作互相限流）
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WindowOpType {
-    Show,
-    Toggle,
-}
+/// 上次显示主窗口操作时间戳
+static LAST_WINDOW_SHOW_OP_MS: AtomicU64 = AtomicU64::new(0);
 
-impl WindowOpType {
-    const fn as_index(self) -> usize {
-        match self {
-            Self::Show => 0,
-            Self::Toggle => 1,
-        }
-    }
-}
-
-/// 按操作类型分开的上次操作时间戳数组
-/// 索引对应 WindowOpType 的 as_index()
-static LAST_WINDOW_OP_MS: [AtomicU64; 2] = [
-    AtomicU64::new(0), // Show
-    AtomicU64::new(0), // Toggle
-];
-
-/// 自适应防抖检查（按操作类型分开）：
-/// - 距离上次同类型操作超过 IDLE_THRESHOLD（3s）→ 立即允许
-/// - 距离上次同类型操作小于 IDLE_THRESHOLD → 使用 DEBOUNCE 间隔
+/// 自适应防抖检查：
+/// - 距离上次显示操作超过 IDLE_THRESHOLD（3s）→ 立即允许
+/// - 距离上次显示操作小于 IDLE_THRESHOLD → 使用 DEBOUNCE 间隔
 ///
 /// 使用 fetch_update 将 load-判断-store 合并为单个原子操作，避免并发调用时的 TOCTOU 竞态。
-fn should_handle_window_operation(op_type: WindowOpType) -> bool {
+fn should_handle_window_show() -> bool {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
 
-    let last_op_atomic = &LAST_WINDOW_OP_MS[op_type.as_index()];
-    last_op_atomic
+    LAST_WINDOW_SHOW_OP_MS
         .fetch_update(Ordering::SeqCst, Ordering::Relaxed, |last| {
             let elapsed = now.saturating_sub(last);
             let threshold = if elapsed > WINDOW_IDLE_THRESHOLD_MS || last == 0 {
@@ -377,7 +356,7 @@ impl WindowManager {
     /// 智能显示主窗口
     pub async fn show_main_window() -> WindowOperationResult {
         // 防抖检查
-        if !should_handle_window_operation(WindowOpType::Show) {
+        if !should_handle_window_show() {
             return WindowOperationResult::RateLimited;
         }
 
@@ -418,36 +397,6 @@ impl WindowManager {
                     WindowOperationResult::Failed
                 }
             }
-        }
-    }
-
-    /// 切换主窗口显示状态（显示/隐藏）
-    pub async fn toggle_main_window() -> WindowOperationResult {
-        if !should_handle_window_operation(WindowOpType::Toggle) {
-            return WindowOperationResult::RateLimited;
-        }
-
-        let (window, state) = Self::get_main_window_with_state();
-
-        logging!(debug, Type::Window, "当前状态: {:?}", state);
-
-        match state {
-            WindowState::NotExist => Self::handle_not_exist_toggle().await,
-            WindowState::VisibleFocused | WindowState::VisibleUnfocused => {
-                Self::hide_main_window_internal(window.as_ref())
-            }
-            WindowState::Minimized | WindowState::Hidden => Self::activate_existing_main_window(window.as_ref()).await,
-        }
-    }
-
-    // 窗口不存在时创建新窗口
-    async fn handle_not_exist_toggle() -> WindowOperationResult {
-        logging!(info, Type::Window, "窗口不存在，将创建新窗口");
-        // 由于已经有防抖保护，直接调用内部方法
-        if Self::create_window(true).await {
-            WindowOperationResult::Created
-        } else {
-            WindowOperationResult::Failed
         }
     }
 
@@ -493,17 +442,6 @@ impl WindowManager {
                 logging!(warn, Type::Window, "调度窗口隐藏到主线程失败: {}", e);
                 WindowOperationResult::Failed
             }
-        }
-    }
-
-    // 激活已存在的主窗口
-    async fn activate_existing_main_window(window: Option<&WebviewWindow<Wry>>) -> WindowOperationResult {
-        logging!(info, Type::Window, "窗口存在但被隐藏或最小化，将激活窗口");
-        if let Some(window) = window {
-            Self::activate_window(window).await
-        } else {
-            logging!(warn, Type::Window, "无法获取窗口实例");
-            WindowOperationResult::Failed
         }
     }
 

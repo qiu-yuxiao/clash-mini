@@ -253,7 +253,6 @@ fn filter_wer_events_for_clash(raw: &str) -> String {
     }
 }
 
-#[cfg(windows)]
 fn collect_crash_dumps_readonly() -> Vec<String> {
     let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) else {
         return vec!["LOCALAPPDATA 环境变量缺失".to_string()];
@@ -280,7 +279,6 @@ fn collect_crash_dumps_readonly() -> Vec<String> {
     hits
 }
 
-#[cfg(windows)]
 fn run_bounded_wevtutil() -> String {
     use std::io::Read as _;
     use std::os::windows::process::CommandExt as _;
@@ -336,23 +334,16 @@ fn run_bounded_wevtutil() -> String {
 }
 
 fn collect_windows_crash_diagnostics() -> String {
-    #[cfg(windows)]
-    {
-        let dumps = collect_crash_dumps_readonly();
-        let wer = run_bounded_wevtutil();
+    let dumps = collect_crash_dumps_readonly();
+    let wer = run_bounded_wevtutil();
 
-        format!(
-            "=== Windows 崩溃事件与转储排查（{}） ===\n\n\
-             [1] 本机 CrashDumps (%LOCALAPPDATA%\\CrashDumps):\n{}\n\n\
-             [2] Windows Application 事件日志 (EventID 1000/1001/1002 只读最近 15 条过滤):\n{wer}\n",
-            Local::now().format("%Y-%m-%d %H:%M:%S"),
-            dumps.join("\n"),
-        )
-    }
-    #[cfg(not(windows))]
-    {
-        "非 Windows 平台无 WER 排查项\n".to_string()
-    }
+    format!(
+        "=== Windows 崩溃事件与转储排查（{}） ===\n\n\
+         [1] 本机 CrashDumps (%LOCALAPPDATA%\\CrashDumps):\n{}\n\n\
+         [2] Windows Application 事件日志 (EventID 1000/1001/1002 只读最近 15 条过滤):\n{wer}\n",
+        Local::now().format("%Y-%m-%d %H:%M:%S"),
+        dumps.join("\n"),
+    )
 }
 
 /// 收集版本与运行摘要（不含任何敏感内容）。

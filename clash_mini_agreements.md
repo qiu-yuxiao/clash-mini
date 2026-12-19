@@ -474,7 +474,7 @@ flowchart LR
 ### 8.9 用户可见文案 i18n 硬约束
 
 - **全面覆盖与严格类型**：除参与数据比较的内部哨兵串及语言选择器自身语种名称外，全部用户可见文案必须走 `t()`；禁止用 `@ts-expect-error` 掩盖 key 路径错误；相同含义仅保留唯一 key（通用动作词收归 `shared.actions.*`）。
-- **13 语种同步与同构 UI**：新增或删除键须同时落地全部 13 个语种（占位符集合一致）并通过 `node scripts/cleanup-unused-i18n.mjs`、`pnpm i18n:check` 与 `pnpm i18n:types`；三处同构输入框右键菜单（`_layout.tsx`、`add-url-dialog.tsx`、`first-run-guide-dialog/`）已统一复用共享组件 `src/pages/_layout/components/input-context-menu.tsx`（`<InputContextMenu>`），菜单项或交互调整须通过该共享组件同步生效。
+- **13 语种同步、单轨资源与同构 UI**：前端 `src/locales/` 为唯一多语种翻译资源源，后端不维护 YAML 多语种资源包，托盘气泡（`core/tray/mod.rs`）与深链确认框（`utils/resolve/scheme.rs`）两处原生 Win32 弹窗文案直接维护在 Rust 源码中，`crates/clash-verge-i18n` 收敛为无 `rust-i18n` 依赖的纯语言码解析与系统语言检测 crate（`SUPPORTED_LOCALES` + `system_language()`）。新增或删除前端键须同时落地全部 13 个语种（占位符集合一致）并通过 `pnpm i18n:check`（`scripts/cleanup-unused-i18n.mjs`，仅审计与对齐前端 `src/locales/`）与 `pnpm i18n:types`；三处同构输入框右键菜单（`_layout.tsx`、`add-url-dialog.tsx`、`first-run-guide-dialog/`）已统一复用共享组件 `src/pages/_layout/components/input-context-menu.tsx`（`<InputContextMenu>`），菜单项或交互调整须通过该共享组件同步生效。
 
 ### 8.10 安装程序全周期全局置顶铁律
 

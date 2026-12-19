@@ -1,25 +1,12 @@
 import { Context, createContext, use } from 'react'
 
 import type { IProxyItem, IProxyGroupItem } from '@/types/clash'
-import type { IConnectionsItem } from '@/types/connection'
 import type { BaseConfig, ProxyProvider } from 'tauri-plugin-mihomo-api'
 
 export interface SystemProxyInfo {
   enable: boolean
   server: string
   bypass: string
-}
-
-export interface ConnectionWithSpeed extends IConnectionsItem {
-  curUpload: number
-  curDownload: number
-}
-
-export interface ConnectionSpeedData {
-  id: string
-  upload: number
-  download: number
-  timestamp: number
 }
 
 export interface ProxiesContextType {

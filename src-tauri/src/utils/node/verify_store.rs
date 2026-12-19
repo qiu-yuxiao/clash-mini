@@ -41,11 +41,6 @@ impl NodeVerifyRecord {
         }
         now_ts.saturating_sub(self.last_verified_at) < HTTPS_VERIFY_BAN_TTL_SECS
     }
-
-    /// 按当前系统时钟判断节点是否处于软隔离假节点状态
-    pub fn is_confirmed_fake(&self) -> bool {
-        self.is_confirmed_fake_at(current_unix_ts())
-    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

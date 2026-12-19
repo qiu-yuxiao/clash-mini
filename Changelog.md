@@ -1,3 +1,23 @@
+## v3.7.6
+
+### 🧹 代码瘦身、后端 i18n 单轨收敛、冗余依赖清理与 CI 提速
+
+- **Rust 侧死代码清理与 Windows 单平台纯化**：
+  - 删除零调用的 `window_manager.rs`（`toggle_main_window`/`handle_not_exist_toggle`/`activate_existing_main_window`，并将 `WindowOpType` 双槽防抖收敛为单槽 `LAST_WINDOW_SHOW_OP_MS`）、`profiles.rs::reorder`、`verify_store.rs::is_confirmed_fake` 与 `enhance/tun.rs` 未使用的 `append!` 宏；
+  - 清理 `utils/resolve/scheme.rs` 与 `cmd/diagnostics.rs` 中仅存的 2 处 `#[cfg(not(windows))]` 死分支，严格对齐 Windows x64 单平台契约；
+  - 移除本地 `crates/tauri-plugin-mihomo/examples/` 未引用示例目录与 `utils.rs` 注释死代码。
+- **后端 i18n 单轨收敛与工具链精简**：
+  - 正式收敛为前端 `src/locales/` 单轨翻译资源包，保留 `core/tray/mod.rs` 与 `utils/resolve/scheme.rs` 两处 Win32 原生弹窗 13 语种硬编码文案；
+  - `crates/clash-verge-i18n` 移除 `rust-i18n` 过程宏依赖（同步从 `Cargo.lock` 剔除 3 个 crate）与 13 个 1 行占位 YAML，改用 `SUPPORTED_LOCALES` 静态常量驱动 `system_language()`，同步清理无读取者的 `sync_locale`/`set_locale` 与 `UpdateFlags::LANGUAGE`；
+  - 移除 `scripts/cleanup-unused-i18n.mjs` 后端 Rust/YAML 空转扫描分支与 `Makefile.toml` 对应配置，同步更新 `docs/CONTRIBUTING_i18n.md` 与 `clash_mini_agreements.md`。
+- **前端死类型与冗余依赖清理**：
+  - 删除 `src/providers/app-data-context.ts` 与 `src/types/{clash,connection,profile}.ts` 中 8 个未引用类型定义；
+  - 从 `package.json` 移除 8 个零引用 npm 包（`@tauri-apps/plugin-process`、`@tauri-apps/plugin-shell`、`nanoid`、`axios`、`@vitejs/plugin-legacy`、`terser`、`commander`、`glob`，`pnpm-lock.yaml` 净减 114 个包节点）。
+- **CI 发布流水线优化**：
+  - `release.yml` 与 `dev` 共享 Rust/pnpm 发布缓存并并行执行 Windows x64 单元测试，缩短发版耗时。
+
+---
+
 ## v3.7.5
 
 ### 🛡️ 路径兼容修复、SSRF 边界分级、Rust 依赖漏洞修补与 CI 收敛（BUG-436）

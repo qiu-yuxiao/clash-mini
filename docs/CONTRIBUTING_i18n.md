@@ -1,12 +1,11 @@
 # CONTRIBUTING — i18n
 
-Thanks for helping localize Clash Mini. This guide reflects the current architecture, where the React frontend and the Tauri backend keep their translation bundles separate. Follow the steps below to keep both sides in sync without stepping on each other.
+Thanks for helping localize Clash Mini. This guide reflects the current single-track architecture: the React frontend JSON bundles under `src/locales/` are the sole translation resource source of truth.
 
 ## Quick workflow
 
-- Update the language folder under `src/locales/<lang>/`; use `src/locales/en/` as the canonical reference for keys and intent.
-- Run `pnpm i18n:format` to align structure (frontend JSON + backend YAML) and `pnpm i18n:types` to refresh generated typings.
-- If you touch backend copy, edit the matching YAML file in `crates/clash-verge-i18n/locales/<lang>.yml`.
+- Update the language folder under `src/locales/<lang>/`; use `src/locales/en/` as the canonical reference for keys and intent (the CLI baseline defaults to `zh`).
+- Run `pnpm i18n:format` to align key structure/order across all frontend JSON bundles and `pnpm i18n:types` to refresh generated TypeScript typings.
 - Preview UI changes with `pnpm dev` (desktop shell) or `pnpm web:dev` (web only).
 - Keep PRs focused and add screenshots whenever layout could be affected by text length.
 
@@ -31,31 +30,30 @@ src/locales/
 - `index.ts` re-exports a `resources` object that aggregates the namespace JSON files. When adding or removing namespaces, mirror the pattern from `src/locales/en/index.ts`.
 - Frontend bundles are lazy-loaded by `src/services/i18n.ts`. Only languages listed in `supportedLanguages` are fetched at runtime, so append new codes there when you add a locale.
 
-Because backend translations now live in their own directory, you no longer need to run `pnpm prebuild` just to sync locales—the frontend folder is the sole source of truth for web bundles.
-
 ## Tooling for i18n contributors
 
-- `pnpm i18n:format` → `node scripts/cleanup-unused-i18n.mjs --align --apply`. It aligns key ordering, removes unused entries, and keeps all locales in lock-step with English across both JSON and YAML bundles.
-- `pnpm i18n:check` performs a dry-run audit of frontend and backend keys. It scans TS/TSX usage plus Rust `t!(...)` calls in `src-tauri/` and `crates/` to spot missing or extra entries.
+- `pnpm i18n:format` → `node scripts/cleanup-unused-i18n.mjs --align --apply`. It aligns key ordering, removes unused entries, and keeps all frontend JSON locales in lock-step with the baseline locale.
+- `pnpm i18n:check` performs a dry-run audit of frontend keys against TS/TSX/JS/JSON usage under `src/`.
 - `pnpm i18n:types` regenerates `src/types/generated/i18n-keys.ts` and `src/types/generated/i18n-resources.ts`, ensuring TypeScript catches invalid key usage.
 - For dynamic keys that the analyzer cannot statically detect, add explicit references in code or update the script whitelist to avoid false positives.
 
-## Backend (Tauri) locale bundles
+## Backend (Tauri) localization
 
-Native UI strings (tray menu, notifications, dialogs) use `rust-i18n` with YAML bundles stored in `crates/clash-verge-i18n/locales/<lang>.yml`. These files are completely independent from the frontend JSON modules.
+Clash Mini does **not** maintain backend YAML translation bundles or depend on `rust-i18n`.
 
-- Keep `en.yml` semantically aligned with the Simplified Chinese baseline (`zh.yml`). Other locales may temporarily copy English if no translation is available yet.
-- When a backend feature introduces new strings, update every YAML file to keep the key set consistent. Missing keys fall back to the default language (`zh`), so catching gaps early avoids mixed-language output.
-- The same `pnpm i18n:check` / `pnpm i18n:format` tooling now validates backend YAML keys against Rust usage, so run it after backend i18n edits.
-- Rust code resolves the active language through the `clash-verge-i18n` crate (`crates/clash-verge-i18n/src/lib.rs`). No additional build step is required after editing YAML files; `tauri dev` and `tauri build` pick them up automatically.
+- `crates/clash-verge-i18n` only normalizes system locale codes (`SUPPORTED_LOCALES` and `system_language()`) for initial language selection.
+- The two native Win32 UI surfaces that need localized text before/outside the WebView maintain compact 13-language match tables directly in Rust source:
+  - Tray balloon notifications: `src-tauri/src/core/tray/mod.rs`
+  - Deep-link subscription import confirmation dialog: `src-tauri/src/utils/resolve/scheme.rs`
+- If you update copy for either surface, update the matching language arms and unit tests directly in those Rust files.
 
 ## Adding a new language
 
 1. Duplicate `src/locales/en/` into `src/locales/<new-lang>/` and translate the JSON files while preserving key structure.
 2. Update the locale’s `index.ts` to import every namespace. Matching the English file is the easiest way to avoid missing exports.
-3. Append the language code to `supportedLanguages` in `src/services/i18n.ts`.
-4. If the backend should expose the language, create `crates/clash-verge-i18n/<new-lang>.yml` and translate the keys used in existing YAML files.
-5. Run `pnpm i18n:format`, `pnpm i18n:types`, and (optionally) `pnpm i18n:check` in dry-run mode to confirm structure.
+3. Append the language code to `supportedLanguages` in `src/services/i18n.ts` and `SUPPORTED_LOCALES` in `crates/clash-verge-i18n/src/lib.rs`.
+4. Add matching language arms to the native Win32 copy tables in `src-tauri/src/core/tray/mod.rs` and `src-tauri/src/utils/resolve/scheme.rs` if applicable.
+5. Run `pnpm i18n:format`, `pnpm i18n:types`, and `pnpm i18n:check` to confirm structure.
 
 ## Authoring guidelines
 
@@ -69,7 +67,7 @@ Native UI strings (tray menu, notifications, dialogs) use `rust-i18n` with YAML 
 
 - Launch the desktop shell with `pnpm dev` (or `pnpm web:dev`) and navigate through the affected views to confirm translations load and layouts behave.
 - Run `pnpm test` if you touched code that consumes translations or adjusts formatting logic.
-- For backend changes, trigger the relevant tray actions or notifications to verify the updated copy.
+- For backend native dialog/balloon changes, run `cargo test -p clash-verge-i18n` and the relevant Rust unit tests via `pnpm cargo-test`.
 - Note any remaining untranslated sections or layout concerns in your PR description so maintainers can follow up.
 
 ## Feedback & support

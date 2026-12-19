@@ -27,7 +27,3 @@ export interface IConnections {
   uploadTotal: number
   connections: IConnectionsItem[]
 }
-
-export interface IConnectionSetting {
-  layout: 'table' | 'list'
-}
