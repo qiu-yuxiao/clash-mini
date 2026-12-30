@@ -12,6 +12,24 @@ use std::time::Duration;
 use tauri::Url;
 use url::form_urlencoded;
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RemoteProfileHttpStatusError {
+    pub status: reqwest::StatusCode,
+}
+
+impl std::fmt::Display for RemoteProfileHttpStatusError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "failed to fetch remote profile with status {}", self.status)
+    }
+}
+
+impl std::error::Error for RemoteProfileHttpStatusError {}
+
+pub(crate) fn is_non_retryable_profile_http_error(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<RemoteProfileHttpStatusError>()
+        .is_some_and(|e| matches!(e.status, reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::GONE))
+}
+
 async fn collect_controlled_ports() -> Vec<u16> {
     let mut extra_ports = Vec::new();
     if crate::config::Config::try_global().is_some() {
@@ -95,13 +113,6 @@ impl PrfItem {
         let user_agent = normalize_custom_user_agent(option.and_then(|o| o.user_agent.as_deref()));
         let update_interval = option.and_then(|o| o.update_interval);
         let timeout = option.and_then(|o| o.timeout_seconds).unwrap_or(20);
-        let EnhanceItems {
-            merge,
-            script,
-            rules,
-            proxies,
-            groups,
-        } = ensure_enhance_items(option).await?;
 
         // 选择代理类型
         let proxy_type = if self_proxy {
@@ -142,13 +153,13 @@ impl PrfItem {
             Ok(r) => r,
             Err(e) => {
                 tokio::time::sleep(Duration::from_millis(100)).await;
-                bail!("failed to fetch remote profile: {}", e);
+                bail!("failed to fetch remote profile: {}", help::mask_err(&format!("{e:#}")));
             }
         };
 
         let status_code = resp.status();
         if !status_code.is_success() {
-            bail!("failed to fetch remote profile with status {status_code}")
+            return Err(anyhow::Error::new(RemoteProfileHttpStatusError { status: status_code }));
         }
 
         let header = resp.headers();
@@ -235,6 +246,14 @@ impl PrfItem {
         }
 
         let (_yaml, serialized_data) = crate::utils::resolve::universal_parser::parse_subscription_payload(data)?;
+
+        let EnhanceItems {
+            merge,
+            script,
+            rules,
+            proxies,
+            groups,
+        } = ensure_enhance_items(option).await?;
 
         // groups is skipped to prevent creating dead g*.yaml files
 

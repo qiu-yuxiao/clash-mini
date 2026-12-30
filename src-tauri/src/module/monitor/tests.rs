@@ -1612,3 +1612,18 @@ fn test_fe_be_parity_contract() {
         );
     }
 }
+
+#[test]
+fn test_prune_brownout_episodes_expires_old_entries() {
+    let base = Instant::now();
+    let now = base + Duration::from_secs(BROWNOUT_WINDOW_SECS + 10);
+    let mut episodes = vec![
+        base,
+        base + Duration::from_secs(10),
+        base + Duration::from_secs(11),
+        now - Duration::from_secs(5),
+    ];
+
+    super::verdict::prune_brownout_episodes(&mut episodes, now);
+    assert_eq!(episodes.len(), 2);
+}

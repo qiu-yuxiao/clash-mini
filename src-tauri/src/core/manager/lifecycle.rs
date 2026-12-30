@@ -454,18 +454,35 @@ impl CoreManager {
         let (persisted, raw_filter) = crate::enhance::read_persisted_proxy_and_filter().await;
         let effective_filter = crate::utils::node::effective_filter_text(&raw_filter);
 
-        let is_compliant_member = |n: &str| {
+        let is_compliant_candidate = |n: &str| {
             !n.is_empty()
                 && !is_builtin_outbound(n)
                 && !crate::utils::node::is_dummy_node(n)
                 && !crate::utils::node::is_confirmed_fake_node(n)
                 && crate::utils::node::match_node_filter(n, effective_filter)
-                && all.iter().any(|m| m == n)
+        };
+        let resolve_target = |cand: &str| {
+            crate::utils::node::resolve_preferred_proxy(
+                &all,
+                cand,
+                is_compliant_candidate,
+                crate::utils::node::is_verified_true_node,
+            )
+            .map(str::to_owned)
         };
 
         let desired_target: Option<String> = if let Some(pref) = preferred {
-            if is_compliant_member(pref) {
-                Some(pref.to_string())
+            if let Some(resolved) = resolve_target(pref) {
+                if resolved != pref {
+                    logging!(
+                        info,
+                        Type::Core,
+                        "PROXY 组节点恢复按规范化同名匹配新后缀: {} -> {}",
+                        pref,
+                        resolved
+                    );
+                }
+                Some(resolved)
             } else {
                 logging!(
                     info,
@@ -476,16 +493,21 @@ impl CoreManager {
                 );
                 None
             }
-        } else if current_now.as_deref().is_some_and(is_compliant_member) {
+        } else if current_now
+            .as_deref()
+            .is_some_and(|n| is_compliant_candidate(n) && all.iter().any(|m| m == n))
+        {
             current_now.clone()
         } else {
-            persisted.filter(|p| is_compliant_member(p))
+            persisted.as_deref().and_then(resolve_target)
         };
 
         let mut selection_changed = false;
+        let mut sync_persisted_target: Option<String> = None;
         if let Some(target) = desired_target {
             if current_now.as_deref() == Some(target.as_str()) {
                 logging!(debug, Type::Core, "PROXY 组已落位合规出口节点: {}", target);
+                sync_persisted_target = Some(target);
             } else {
                 // 15s 有界重试预算（已在异步后台执行，绝不阻塞主命令锁）
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
@@ -497,6 +519,7 @@ impl CoreManager {
                         Ok(()) => {
                             logging!(info, Type::Core, "已恢复 PROXY 组节点选择: {}", target);
                             selection_changed = true;
+                            sync_persisted_target = Some(target);
                             break;
                         }
                         Err(e) => {
@@ -536,6 +559,14 @@ impl CoreManager {
         } else {
             selection_changed =
                 select_fallback_in_subset(&mihomo, &all, effective_filter, epoch, start_manual_epoch).await;
+        }
+
+        if let Some(target) = sync_persisted_target
+            && !is_aborted()
+            && persisted.as_deref() != Some(target.as_str())
+            && let Some(uid) = crate::module::monitor::get_current_profile_uid().await
+        {
+            crate::module::monitor::persist_selected_node_if_matching(&uid, &target).await;
         }
 
         if is_aborted() {

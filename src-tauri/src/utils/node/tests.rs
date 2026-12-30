@@ -538,3 +538,76 @@ fn test_pick_subset_fallback_node_respects_filter_boundary() {
         Some("香港-01")
     );
 }
+
+#[test]
+fn test_strip_node_timestamp_suffix() {
+    use super::strip_node_timestamp_suffix;
+
+    assert_eq!(strip_node_timestamp_suffix("东京VlessIPv6 (171638)"), "东京VlessIPv6");
+    assert_eq!(
+        strip_node_timestamp_suffix("  东京VlessIPv6 (171638)  "),
+        "东京VlessIPv6"
+    );
+    assert_eq!(strip_node_timestamp_suffix("Node (01) (171638)"), "Node (01)");
+    assert_eq!(strip_node_timestamp_suffix("东京 (12345)"), "东京 (12345)");
+    assert_eq!(strip_node_timestamp_suffix("东京 (1234567)"), "东京 (1234567)");
+    assert_eq!(strip_node_timestamp_suffix("东京 (abcdef)"), "东京 (abcdef)");
+    assert_eq!(strip_node_timestamp_suffix("Node(123456)"), "Node(123456)");
+    assert_eq!(strip_node_timestamp_suffix("(123456)"), "(123456)");
+}
+
+#[test]
+fn test_resolve_preferred_proxy_and_promote_suffix_match() {
+    use super::{promote_preferred_proxy_first, resolve_preferred_proxy};
+
+    let all = vec![
+        "东京Vless (115300)".to_string(),
+        "东京VlessIPv6 (115300)".to_string(),
+        "东京VlessIPv6 (115850)".to_string(),
+    ];
+
+    // 1. 精确匹配优先于去后缀匹配
+    assert_eq!(
+        resolve_preferred_proxy(
+            &all,
+            "东京VlessIPv6 (115300)",
+            |_| true,
+            |n| n == "东京VlessIPv6 (115850)"
+        ),
+        Some("东京VlessIPv6 (115300)")
+    );
+
+    // 2. 订阅更新后缀变化 (171638) -> (115300)/(115850) 时优先已验真变体
+    assert_eq!(
+        resolve_preferred_proxy(
+            &all,
+            "东京VlessIPv6 (171638)",
+            |_| true,
+            |n| n == "东京VlessIPv6 (115850)"
+        ),
+        Some("东京VlessIPv6 (115850)")
+    );
+    // 均未验真时返回首个同名合规变体
+    assert_eq!(
+        resolve_preferred_proxy(&all, "东京VlessIPv6 (171638)", |_| true, |_| false),
+        Some("东京VlessIPv6 (115300)")
+    );
+
+    // 3. 过滤边界仍然生效
+    assert_eq!(
+        resolve_preferred_proxy(&all, "东京VlessIPv6 (171638)", |n| !n.contains("IPv6"), |_| true),
+        None
+    );
+
+    // 4. promote_preferred_proxy_first 直接把新后缀节点提升至首位
+    let mut names = all;
+    let promoted = promote_preferred_proxy_first(
+        &mut names,
+        Some("东京VlessIPv6 (171638)"),
+        "东京",
+        |_| true,
+        |n| n == "东京VlessIPv6 (115850)",
+    );
+    assert_eq!(promoted.as_deref(), Some("东京VlessIPv6 (115850)"));
+    assert_eq!(names[0], "东京VlessIPv6 (115850)");
+}

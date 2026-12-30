@@ -1,3 +1,25 @@
+## v4.0.0
+
+### 🛡️ 运行稳定性、定时调度、错误链诊断与配置卫生全面加固（BUG-437）
+
+- **订阅更新节点后缀兼容恢复与持久化同步**：
+  - `utils/node/filter.rs` 新增 `strip_node_timestamp_suffix` 与 `resolve_preferred_proxy`（精确同名优先，失配后按剥离尾部 6 位时间戳后缀 ` (HHMMSS)` 同名匹配并优先已验真变体），接入 `promote_preferred_proxy_first` 与 `core/manager/lifecycle.rs` 恢复流程；
+  - 恢复或维持新后缀同名节点后自动同步刷新 `profiles.yaml` 中的 `selected`，消除每日订阅更新将稳定出口误踢回过滤子集首节点的问题。
+- **定时订阅更新串行 FIFO 队列、初始错峰与指数退避**：
+  - `core/timer.rs` 引入 `SchedulerState` 串行 FIFO 调度队列，新增同周期任务 15 秒阶梯错峰（`interval >= 5min`），彻底消除多订阅同毫秒到期并发撞锁；
+  - 区分 `Success`/`LockBusy`（30 秒重试）/`Failed`（2→4→8→16→30 分钟封顶指数退避），避免上游短时故障期间的级联重试风暴。
+- **订阅请求完整错误链保留与无效重试短路**：
+  - `utils/network/mod.rs` TLS 回退分支改用 `{:#}` 保留底层原因，`config/prfitem/remote.rs` 经 `help::mask_err` 脱敏输出完整错误链；
+  - 新增 `RemoteProfileHttpStatusError` 与 `is_non_retryable_profile_http_error`，`feat/profile.rs` 对确定性 `404`/`410` 状态跳过代理回退，并在系统代理未启用时跳过冗余的第 3 路重试。
+- **服务日志抗刷屏下限与监控摘要精度修正**：
+  - `core/logger.rs` 为服务日志设置 `SERVICE_LOG_MIN_SIZE_KB = 1024`（1 MB）单文件下限（保留 `mihomo` `log-level: warning` 以保障 `BUG-415`/`BUG-416` 突发建连失败与网卡切换监测），防止短时 P2P 直连告警冲毁历史内核日志；
+  - `module/monitor/daemon.rs` 输出周期状态摘要前先调用 `prune_brownout_episodes`，消除过期 `brownouts` 计数长期滞留。
+- **订阅导入孤儿扩展项防泄漏与启动自动清理**：
+  - `config/prfitem/remote.rs` 与 `config/prfitem/mod.rs` 将 `ensure_enhance_items` 延迟至下载/解析/序列化成功之后，彻底堵住失败导入泄漏 `merge`/`rules`/`proxies` 孤儿项；
+  - `config/profiles.rs` 新增 `IProfiles::prune_orphaned_enhance_items` 并在 `config/config.rs` 启动清理前落盘执行（保护全局 `Merge`/`Script`、`current` 及有效引用项），联动 `cleanup_orphaned_files` 自动回收磁盘孤儿文件。
+
+---
+
 ## v3.7.6
 
 ### 🧹 代码瘦身、后端 i18n 单轨收敛、冗余依赖清理与 CI 提速

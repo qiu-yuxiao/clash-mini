@@ -608,6 +608,64 @@ where
         .map(String::as_str)
 }
 
+/// 剥离节点名尾部动态时间戳后缀 ` (HHMMSS)`（与前端 `src/hooks/use-profiles.ts::stripSuffix` 1:1 语义对齐）。
+/// 仅匹配「至少一个空白 + `(` + 6 位 ASCII 数字 + `)`」位于字符串末尾的情况。
+pub fn strip_node_timestamp_suffix(name: &str) -> &str {
+    let trimmed = name.trim();
+    let Some(prefix) = trimmed.strip_suffix(')') else {
+        return trimmed;
+    };
+    let Some(open_pos) = prefix.rfind('(') else {
+        return trimmed;
+    };
+    let inside = &prefix[open_pos + 1..];
+    if inside.len() != 6 || !inside.bytes().all(|b| b.is_ascii_digit()) {
+        return trimmed;
+    }
+    let before = &prefix[..open_pos];
+    if !before.chars().next_back().is_some_and(char::is_whitespace) {
+        return trimmed;
+    }
+    let base = before.trim_end();
+    if base.is_empty() { trimmed } else { base }
+}
+
+/// 在 `all` 中解析首选节点：
+/// 1. 优先精确匹配合规节点；
+/// 2. 退回剥离尾部 6 位时间戳后缀 ` (HHMMSS)` 后的同名合规节点（若存在多个变体，优先已验真节点）。
+pub fn resolve_preferred_proxy<'a, FCompliant, FVerified>(
+    all: &'a [String],
+    preferred: &str,
+    is_compliant: FCompliant,
+    is_verified: FVerified,
+) -> Option<&'a str>
+where
+    FCompliant: Fn(&str) -> bool,
+    FVerified: Fn(&str) -> bool,
+{
+    let target = preferred.trim();
+    if target.is_empty() {
+        return None;
+    }
+    if let Some(exact) = all.iter().find(|m| m.as_str() == target && is_compliant(m)) {
+        return Some(exact.as_str());
+    }
+    let target_base = strip_node_timestamp_suffix(target);
+    let mut first_unverified: Option<&'a str> = None;
+    for candidate in all {
+        if !is_compliant(candidate) || strip_node_timestamp_suffix(candidate) != target_base {
+            continue;
+        }
+        if is_verified(candidate) {
+            return Some(candidate.as_str());
+        }
+        if first_unverified.is_none() {
+            first_unverified = Some(candidate.as_str());
+        }
+    }
+    first_unverified
+}
+
 /// 将符合用户过滤范围的持久选中节点（或合规子集首节点）提前至 `PROXY.proxies[0]`，
 /// 使 `store-selected: false` 下 Mihomo 启动/重载第 0 毫秒即落位在合规节点而非未过滤的订阅首节点。
 pub fn promote_preferred_proxy_first<FValid, FVerified>(
@@ -622,14 +680,9 @@ where
     FVerified: Fn(&str) -> bool,
 {
     let effective = effective_filter_text(filter_text);
+    let is_compliant = |n: &str| is_valid(n) && match_node_filter(n, effective);
     let target = preferred
-        .map(str::trim)
-        .filter(|n| {
-            !n.is_empty()
-                && is_valid(n)
-                && match_node_filter(n, effective)
-                && names.iter().any(|existing| existing == n)
-        })
+        .and_then(|p| resolve_preferred_proxy(names, p, is_compliant, &is_verified))
         .map(str::to_owned)
         .or_else(|| pick_subset_fallback_node(names, effective, &is_valid, &is_verified).map(str::to_owned))?;
 

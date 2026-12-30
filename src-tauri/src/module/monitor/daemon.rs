@@ -650,7 +650,9 @@ pub fn start_background_monitor() {
                 }
 
                 if last_summary_log_time.elapsed() >= Duration::from_secs(MONITOR_SUMMARY_INTERVAL_SECS) {
-                    last_summary_log_time = Instant::now();
+                    let summary_now = Instant::now();
+                    last_summary_log_time = summary_now;
+                    prune_brownout_episodes(&mut recent_brownout_episodes, summary_now);
                     let uptime = thread_start_time.elapsed().as_secs();
                     let obs_snapshot = LAST_HEALTH_OBSERVATION.lock().clone();
                     if let Some(obs) = obs_snapshot {

@@ -15,10 +15,11 @@
 
 ## 📌 已解决的历史 Bug 索引 (Resolved Historical Bugs)
 
-历史已确认关闭条目（`BUG-057` ~ `BUG-436`）历史演进记录详见 [Changelog.md](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/Changelog.md) 与 Git 提交历史。
+历史已确认关闭条目（`BUG-057` ~ `BUG-437`）历史演进记录详见 [Changelog.md](file:///c:/Users/sun_y/Documents/AntiGravity_Projects/ClashVerge/Changelog.md) 与 Git 提交历史。
 
 | 缺陷编号 | 对应版本基线 | 状态 |
 | :--- | :---: | :---: |
+| **BUG-437** | v4.0.0 | 代码已修正，已确认 |
 | **BUG-436** | v3.7.5 | 代码已修正，已确认 |
 | **BUG-435** | v3.7.4 | 代码已修正，已确认 |
 | **BUG-434** | v3.7.3 | 代码已修正，已确认 |

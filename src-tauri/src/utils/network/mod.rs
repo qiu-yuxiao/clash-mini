@@ -406,7 +406,7 @@ impl NetworkManager {
                 .await
                 .map_err(|fallback_err| {
                     anyhow::anyhow!(
-                        "platform TLS verifier failed: {err}; static webpki roots fallback failed: {fallback_err}"
+                        "platform TLS verifier failed: {err:#}; static webpki roots fallback failed: {fallback_err:#}"
                     )
                 }),
             Err(err) => Err(err),
@@ -519,5 +519,13 @@ mod tests {
             "unexpected custom request headers: {}",
             captured[1]
         );
+    }
+
+    #[tokio::test]
+    async fn test_network_error_alternate_display_preserves_inner_cause() {
+        let inner = anyhow::anyhow!("tls handshake eof");
+        let wrapped = inner.context("Request failed");
+        assert_eq!(format!("{wrapped}"), "Request failed");
+        assert!(format!("{wrapped:#}").contains("tls handshake eof"));
     }
 }

@@ -25,12 +25,15 @@ use crate::{
 
 // Log rotation strategy:
 // - Size-based rotation: rotates when log file exceeds max_size (default 128KB)
+// - Service log floor: enforces at least 1024KB per file so bursty DIRECT warnings cannot wipe history
 // - File count limit: keeps only max_count log files (default 40), deletes oldest when exceeded
 // - Naming: uses timestamps for rotated files, "latest" for current log
 //
 // TODO: Add time-based rotation (e.g. daily rotation) as an additional or
 // alternative strategy. Currently only size-based rotation is implemented.
 // The Cleanup::KeepLogFiles already ensures old files don't accumulate indefinitely.
+const SERVICE_LOG_MIN_SIZE_KB: u64 = 1024;
+
 pub struct Logger {
     handle: Arc<Mutex<Option<LoggerHandle>>>,
     sidecar_file_writer: Arc<RwLock<Option<FileLogWriter>>>,
@@ -190,7 +193,7 @@ impl Logger {
             let service_log_dir = dirs::path_to_str(&service_log_dir()?)?.into();
             clash_verge_service_ipc::update_writer(&WriterConfig {
                 directory: service_log_dir,
-                max_log_size: log_max_size * 1024,
+                max_log_size: Self::effective_service_log_max_bytes(log_max_size),
                 max_log_files: log_max_count,
             })
             .await?;
@@ -252,16 +255,38 @@ impl Logger {
         }
     }
 
+    const fn effective_service_log_max_bytes(log_max_size_kb: u64) -> u64 {
+        let effective_kb = if log_max_size_kb < SERVICE_LOG_MIN_SIZE_KB {
+            SERVICE_LOG_MIN_SIZE_KB
+        } else {
+            log_max_size_kb
+        };
+        effective_kb.saturating_mul(1024)
+    }
+
     pub fn service_writer_config(&self) -> Result<WriterConfig> {
         let service_log_dir = dirs::path_to_str(&service_log_dir()?)?.into();
         let log_max_size = self.log_max_size.load(Ordering::SeqCst);
         let log_max_count = self.log_max_count.load(Ordering::SeqCst);
         let writer_config = WriterConfig {
             directory: service_log_dir,
-            max_log_size: log_max_size * 1024,
+            max_log_size: Self::effective_service_log_max_bytes(log_max_size),
             max_log_files: log_max_count,
         };
 
         Ok(writer_config)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Logger;
+
+    #[test]
+    fn service_log_max_bytes_enforces_one_mb_floor() {
+        assert_eq!(Logger::effective_service_log_max_bytes(128), 1024 * 1024);
+        assert_eq!(Logger::effective_service_log_max_bytes(0), 1024 * 1024);
+        assert_eq!(Logger::effective_service_log_max_bytes(1024), 1024 * 1024);
+        assert_eq!(Logger::effective_service_log_max_bytes(2048), 2048 * 1024);
     }
 }

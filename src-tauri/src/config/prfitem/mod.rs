@@ -2,6 +2,10 @@ mod remote;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) use remote::RemoteProfileHttpStatusError;
+pub(crate) use remote::is_non_retryable_profile_http_error;
+
 use crate::{
     config::profiles,
     utils::{dirs, help, tmpl},
@@ -352,14 +356,6 @@ impl PrfItem {
         let file_name = "L_Direct_Imports.yaml".to_string();
         let path = dirs::app_profiles_dir()?.join(&file_name);
 
-        let EnhanceItems {
-            merge,
-            script,
-            rules,
-            proxies,
-            groups,
-        } = ensure_enhance_items(option).await?;
-
         if url_trimmed.eq_ignore_ascii_case("clear") || url_trimmed.eq_ignore_ascii_case("clean") {
             let mut empty_mapping = Mapping::new();
             empty_mapping.insert(
@@ -370,6 +366,14 @@ impl PrfItem {
                 serde_yaml_ng::to_string(&empty_mapping).map_err(|e| anyhow::anyhow!("序列化节点配置失败: {}", e))?;
             std::fs::write(&path, serialized.as_bytes())
                 .with_context(|| format!("failed to write to file \"{file_name}\""))?;
+
+            let EnhanceItems {
+                merge,
+                script,
+                rules,
+                proxies,
+                groups,
+            } = ensure_enhance_items(option).await?;
 
             let name_str = name.cloned().unwrap_or_else(|| "本地导入节点".into());
             let desc_str = "0".to_string();
@@ -418,6 +422,14 @@ impl PrfItem {
 
         let serialized =
             serde_yaml_ng::to_string(&final_mapping).map_err(|e| anyhow::anyhow!("序列化节点配置失败: {}", e))?;
+
+        let EnhanceItems {
+            merge,
+            script,
+            rules,
+            proxies,
+            groups,
+        } = ensure_enhance_items(option).await?;
 
         let name_str = name.cloned().unwrap_or_else(|| "本地导入节点".into());
         let proxy_count = final_mapping

@@ -8,6 +8,7 @@ mod tests;
 pub use self::filter::{
     effective_filter_text, has_effective_filter_term, has_region_hint, is_dummy_node, is_incomplete_filter_input,
     is_valid_node_server, match_node_filter, pick_subset_fallback_node, promote_preferred_proxy_first,
+    resolve_preferred_proxy, strip_node_timestamp_suffix,
 };
 pub use self::fingerprint::{
     RawProxyEntry, proxy_endpoint_fingerprint, resolve_proxy_clone_topology, set_runtime_node_fingerprints,

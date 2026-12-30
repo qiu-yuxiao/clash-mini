@@ -386,3 +386,34 @@ async fn test_from_url_direct_supports_yaml_singbox_sip008_and_new_uris() {
         let _ = tokio::fs::remove_file(&direct_path).await;
     }
 }
+
+#[test]
+fn test_remote_profile_http_status_error_retry_policy() {
+    use super::{RemoteProfileHttpStatusError, is_non_retryable_profile_http_error};
+
+    let err_404 = anyhow::Error::new(RemoteProfileHttpStatusError {
+        status: reqwest::StatusCode::NOT_FOUND,
+    });
+    assert_eq!(
+        err_404.to_string(),
+        "failed to fetch remote profile with status 404 Not Found"
+    );
+    assert!(is_non_retryable_profile_http_error(&err_404));
+
+    let err_410 = anyhow::Error::new(RemoteProfileHttpStatusError {
+        status: reqwest::StatusCode::GONE,
+    });
+    assert!(is_non_retryable_profile_http_error(&err_410));
+
+    for retryable in [
+        reqwest::StatusCode::FORBIDDEN,
+        reqwest::StatusCode::TOO_MANY_REQUESTS,
+        reqwest::StatusCode::INTERNAL_SERVER_ERROR,
+        reqwest::StatusCode::BAD_GATEWAY,
+    ] {
+        let err = anyhow::Error::new(RemoteProfileHttpStatusError { status: retryable });
+        assert!(!is_non_retryable_profile_http_error(&err), "status {retryable}");
+    }
+
+    assert!(!is_non_retryable_profile_http_error(&anyhow::anyhow!("timeout")));
+}

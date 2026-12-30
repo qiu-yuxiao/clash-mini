@@ -4,7 +4,7 @@ use clash_verge_logging::{Type, logging, logging_error};
 use parking_lot::{Mutex, RwLock};
 use smartstring::alias::String;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -15,10 +15,22 @@ use tokio::{sync::mpsc, time::timeout};
 use tokio_stream::StreamExt as _;
 use tokio_util::time::{DelayQueue, delay_queue::Key};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TimerTaskOutcome {
+    Success,
+    LockBusy,
+    Failed,
+}
+
+const STAGGER_STEP_SECS: u64 = 15;
+const LOCK_BUSY_RETRY_SECS: u64 = 30;
+const FAILED_RETRY_BASE_MINUTES: u64 = 2;
+const FAILED_RETRY_MAX_MINUTES: u64 = 30;
+
 enum TimerCommand {
     Apply(HashMap<String, u64>),
     RunNow(String),
-    TaskFinished(String, bool),
+    TaskFinished(String, TimerTaskOutcome),
     Shutdown,
 }
 
@@ -26,6 +38,7 @@ struct TaskState {
     key: Option<Key>,
     interval_minutes: u64,
     running: bool,
+    consecutive_failures: u32,
 }
 
 impl TaskState {
@@ -34,7 +47,124 @@ impl TaskState {
             key: Some(key),
             interval_minutes,
             running: false,
+            consecutive_failures: 0,
         }
+    }
+}
+
+struct SchedulerState {
+    queue: DelayQueue<String>,
+    tasks: HashMap<String, TaskState>,
+    active_uid: Option<String>,
+    pending_queue: VecDeque<String>,
+}
+
+impl SchedulerState {
+    fn new() -> Self {
+        Self {
+            queue: DelayQueue::new(),
+            tasks: HashMap::new(),
+            active_uid: None,
+            pending_queue: VecDeque::new(),
+        }
+    }
+
+    fn apply_timer_map(&mut self, new_map: HashMap<String, u64>) {
+        self.pending_queue.retain(|uid| new_map.contains_key(uid));
+        self.tasks.retain(|uid, state| {
+            if new_map.contains_key(uid) {
+                return true;
+            }
+
+            if let Some(key) = state.key.take() {
+                self.queue.remove(&key);
+            }
+            logging!(debug, Type::Timer, "Removed timer task for uid={}", uid);
+            false
+        });
+
+        let mut added: Vec<(String, u64)> = Vec::new();
+        for (uid, interval_minutes) in new_map {
+            if let Some(state) = self.tasks.get_mut(&uid) {
+                if state.interval_minutes != interval_minutes {
+                    Timer::update_task_interval(&mut self.queue, &uid, state, interval_minutes);
+                }
+            } else {
+                added.push((uid, interval_minutes));
+            }
+        }
+        added.sort_by(|a, b| a.0.cmp(&b.0));
+
+        for (idx, (uid, interval_minutes)) in added.into_iter().enumerate() {
+            let stagger = Duration::from_secs(Timer::compute_initial_stagger_secs(idx, interval_minutes));
+            let delay = Timer::interval_duration(interval_minutes).saturating_add(stagger);
+            let key = self.queue.insert(uid.clone(), delay);
+            logging!(
+                debug,
+                Type::Timer,
+                "Added timer task: uid={}, interval={}min, stagger={}s",
+                uid,
+                interval_minutes,
+                stagger.as_secs()
+            );
+            self.tasks.insert(uid, TaskState::new(key, interval_minutes));
+        }
+    }
+
+    fn enqueue_or_start(&mut self, uid: String, remove_existing_key: bool) -> Option<String> {
+        let state = self.tasks.get_mut(&uid)?;
+
+        if remove_existing_key {
+            if let Some(key) = state.key.take() {
+                self.queue.remove(&key);
+            }
+        } else {
+            state.key = None;
+        }
+
+        if !Timer::mark_task_running(state, &uid, remove_existing_key) {
+            return None;
+        }
+
+        if self.active_uid.is_none() {
+            self.active_uid = Some(uid.clone());
+            Some(uid)
+        } else {
+            self.pending_queue.push_back(uid);
+            None
+        }
+    }
+
+    fn on_task_finished(&mut self, uid: String, outcome: TimerTaskOutcome) -> Option<String> {
+        if self.active_uid.as_deref() == Some(uid.as_str()) {
+            self.active_uid = None;
+        }
+
+        if let Some(state) = self.tasks.get_mut(&uid) {
+            state.running = false;
+            match outcome {
+                TimerTaskOutcome::Success => {
+                    state.consecutive_failures = 0;
+                }
+                TimerTaskOutcome::LockBusy => {}
+                TimerTaskOutcome::Failed => {
+                    state.consecutive_failures = state.consecutive_failures.saturating_add(1);
+                }
+            }
+            let next_delay = Timer::compute_next_delay(state.interval_minutes, outcome, state.consecutive_failures);
+            let key = self.queue.insert(uid, next_delay);
+            state.key = Some(key);
+        }
+
+        if self.active_uid.is_none() {
+            while let Some(next_uid) = self.pending_queue.pop_front() {
+                if self.tasks.contains_key(&next_uid) {
+                    self.active_uid = Some(next_uid.clone());
+                    return Some(next_uid);
+                }
+            }
+        }
+        None
     }
 }
 
@@ -167,26 +297,31 @@ impl Timer {
         mut command_rx: mpsc::UnboundedReceiver<TimerCommand>,
         command_tx: mpsc::UnboundedSender<TimerCommand>,
     ) {
-        let mut queue = DelayQueue::new();
-        let mut tasks = HashMap::new();
+        let mut scheduler = SchedulerState::new();
 
         loop {
             tokio::select! {
-                Some(expired) = queue.next() => {
+                Some(expired) = scheduler.queue.next() => {
                     let uid = expired.into_inner();
-                    Self::run_expired_task(&mut tasks, uid, command_tx.clone());
+                    if let Some(to_start) = scheduler.enqueue_or_start(uid, false) {
+                        Self::spawn_update_task(to_start, command_tx.clone());
+                    }
                 }
 
                 command = command_rx.recv() => {
                     match command {
                         Some(TimerCommand::Apply(new_map)) => {
-                            Self::apply_timer_map(&mut queue, &mut tasks, new_map);
+                            scheduler.apply_timer_map(new_map);
                         }
                         Some(TimerCommand::RunNow(uid)) => {
-                            Self::run_task_now(&mut queue, &mut tasks, uid, command_tx.clone());
+                            if let Some(to_start) = scheduler.enqueue_or_start(uid, true) {
+                                Self::spawn_update_task(to_start, command_tx.clone());
+                            }
                         }
-                        Some(TimerCommand::TaskFinished(uid, success)) => {
-                            Self::finish_task(&mut queue, &mut tasks, uid, success);
+                        Some(TimerCommand::TaskFinished(uid, outcome)) => {
+                            if let Some(next_uid) = scheduler.on_task_finished(uid, outcome) {
+                                Self::spawn_update_task(next_uid, command_tx.clone());
+                            }
                         }
                         Some(TimerCommand::Shutdown) => {
                             logging!(info, Type::Timer, "Timer scheduler shutting down");
@@ -197,54 +332,6 @@ impl Timer {
                 }
             }
         }
-    }
-
-    fn apply_timer_map(
-        queue: &mut DelayQueue<String>,
-        tasks: &mut HashMap<String, TaskState>,
-        new_map: HashMap<String, u64>,
-    ) {
-        tasks.retain(|uid, state| {
-            if new_map.contains_key(uid) {
-                return true;
-            }
-
-            if let Some(key) = state.key.take() {
-                queue.remove(&key);
-            }
-            logging!(debug, Type::Timer, "Removed timer task for uid={}", uid);
-            false
-        });
-
-        for (uid, interval_minutes) in new_map {
-            let Some(state) = tasks.get_mut(&uid) else {
-                Self::insert_task(queue, tasks, uid, interval_minutes);
-                continue;
-            };
-
-            if state.interval_minutes == interval_minutes {
-                continue;
-            }
-
-            Self::update_task_interval(queue, &uid, state, interval_minutes);
-        }
-    }
-
-    fn insert_task(
-        queue: &mut DelayQueue<String>,
-        tasks: &mut HashMap<String, TaskState>,
-        uid: String,
-        interval_minutes: u64,
-    ) {
-        let key = Self::schedule_task(queue, &uid, interval_minutes);
-        logging!(
-            debug,
-            Type::Timer,
-            "Added timer task: uid={}, interval={}min",
-            uid,
-            interval_minutes
-        );
-        tasks.insert(uid, TaskState::new(key, interval_minutes));
     }
 
     fn update_task_interval(queue: &mut DelayQueue<String>, uid: &str, state: &mut TaskState, interval_minutes: u64) {
@@ -263,43 +350,6 @@ impl Timer {
             uid,
             interval_minutes
         );
-    }
-
-    fn run_expired_task(
-        tasks: &mut HashMap<String, TaskState>,
-        uid: String,
-        command_tx: mpsc::UnboundedSender<TimerCommand>,
-    ) {
-        let Some(state) = tasks.get_mut(&uid) else {
-            return;
-        };
-
-        state.key = None;
-        if !Self::mark_task_running(state, &uid, false) {
-            return;
-        }
-
-        Self::spawn_update_task(uid, command_tx);
-    }
-
-    fn run_task_now(
-        queue: &mut DelayQueue<String>,
-        tasks: &mut HashMap<String, TaskState>,
-        uid: String,
-        command_tx: mpsc::UnboundedSender<TimerCommand>,
-    ) {
-        let Some(state) = tasks.get_mut(&uid) else {
-            return;
-        };
-
-        if !Self::mark_task_running(state, &uid, true) {
-            return;
-        }
-
-        if let Some(key) = state.key.take() {
-            queue.remove(&key);
-        }
-        Self::spawn_update_task(uid, command_tx);
     }
 
     fn mark_task_running(state: &mut TaskState, uid: &str, immediate: bool) -> bool {
@@ -321,23 +371,56 @@ impl Timer {
         false
     }
 
-    const fn compute_next_schedule_minutes(configured_minutes: u64, success: bool) -> u64 {
-        if success || configured_minutes < 2 {
-            configured_minutes
-        } else {
-            2
+    const fn compute_initial_stagger_secs(index: usize, interval_minutes: u64) -> u64 {
+        if interval_minutes < 5 {
+            return 0;
         }
+        let max_stagger = interval_minutes.saturating_mul(30);
+        let raw = (index as u64).saturating_mul(STAGGER_STEP_SECS);
+        if raw < max_stagger { raw } else { max_stagger }
     }
 
-    fn finish_task(queue: &mut DelayQueue<String>, tasks: &mut HashMap<String, TaskState>, uid: String, success: bool) {
-        let Some(state) = tasks.get_mut(&uid) else {
-            return;
-        };
-
-        state.running = false;
-        let interval_minutes = Self::compute_next_schedule_minutes(state.interval_minutes, success);
-        let key = Self::schedule_task(queue, &uid, interval_minutes);
-        state.key = Some(key);
+    const fn compute_next_delay(
+        configured_minutes: u64,
+        outcome: TimerTaskOutcome,
+        consecutive_failures: u32,
+    ) -> Duration {
+        let configured_secs = configured_minutes.saturating_mul(60);
+        match outcome {
+            TimerTaskOutcome::Success => Duration::from_secs(configured_secs),
+            TimerTaskOutcome::LockBusy => {
+                let secs = if LOCK_BUSY_RETRY_SECS < configured_secs {
+                    LOCK_BUSY_RETRY_SECS
+                } else {
+                    configured_secs
+                };
+                Duration::from_secs(secs)
+            }
+            TimerTaskOutcome::Failed => {
+                if configured_minutes < FAILED_RETRY_BASE_MINUTES {
+                    Duration::from_secs(configured_secs)
+                } else {
+                    let shift = if consecutive_failures > 1 {
+                        let raw = consecutive_failures - 1;
+                        if raw < 4 { raw } else { 4 }
+                    } else {
+                        0
+                    };
+                    let raw_mins = FAILED_RETRY_BASE_MINUTES << shift;
+                    let capped_mins = if raw_mins < FAILED_RETRY_MAX_MINUTES {
+                        raw_mins
+                    } else {
+                        FAILED_RETRY_MAX_MINUTES
+                    };
+                    let final_mins = if capped_mins < configured_minutes {
+                        capped_mins
+                    } else {
+                        configured_minutes
+                    };
+                    Duration::from_secs(final_mins.saturating_mul(60))
+                }
+            }
+        }
     }
 
     fn spawn_update_task(uid: String, command_tx: mpsc::UnboundedSender<TimerCommand>) {
@@ -352,7 +435,7 @@ impl Timer {
             impl Drop for FinishGuard {
                 fn drop(&mut self) {
                     if let Some(uid) = self.uid.take() {
-                        let _ = self.tx.send(TimerCommand::TaskFinished(uid, false));
+                        let _ = self.tx.send(TimerCommand::TaskFinished(uid, TimerTaskOutcome::Failed));
                     }
                 }
             }
@@ -365,8 +448,8 @@ impl Timer {
                 Self::wait_until_resolve_done(Duration::from_millis(5000)).await;
                 Self::async_task(&uid).await
             });
-            let success = match run_fut.catch_unwind().await {
-                Ok(ok) => ok,
+            let outcome = match run_fut.catch_unwind().await {
+                Ok(result) => result,
                 Err(_) => {
                     logging!(
                         error,
@@ -374,11 +457,11 @@ impl Timer {
                         "Timer task panicked for uid={}, recovering state",
                         uid
                     );
-                    false
+                    TimerTaskOutcome::Failed
                 }
             };
             if let Some(finished_uid) = guard.uid.take() {
-                let _ = command_tx.send(TimerCommand::TaskFinished(finished_uid, success));
+                let _ = command_tx.send(TimerCommand::TaskFinished(finished_uid, outcome));
             }
         });
     }
@@ -404,7 +487,7 @@ impl Timer {
         }
     }
 
-    async fn async_task(uid: &String) -> bool {
+    async fn async_task(uid: &String) -> TimerTaskOutcome {
         use crate::feat::CURRENT_SWITCHING_PROFILE;
         use scopeguard::defer;
         use std::sync::atomic::Ordering;
@@ -416,10 +499,10 @@ impl Timer {
             logging!(
                 info,
                 Type::Timer,
-                "当前正在进行配置切换或手动更新，跳过本次定时任务: {}",
+                "当前正在进行配置切换或手动更新，延迟重试定时任务: {}",
                 uid
             );
-            return false;
+            return TimerTaskOutcome::LockBusy;
         }
         defer! {
             CURRENT_SWITCHING_PROFILE.store(false, Ordering::Release);
@@ -427,7 +510,7 @@ impl Timer {
 
         let task_start = std::time::Instant::now();
         logging!(debug, Type::Timer, "Running timer task for profile: {}", uid);
-        let mut success = false;
+        let mut outcome = TimerTaskOutcome::Failed;
 
         match tokio::time::timeout(std::time::Duration::from_secs(40), async {
             Self::emit_update_event(uid, true);
@@ -453,14 +536,14 @@ impl Timer {
                     uid,
                     task_start.elapsed().as_millis()
                 );
-                success = true;
+                outcome = TimerTaskOutcome::Success;
             }
             Ok(Err(e)) => logging_error!(Type::Timer, "Failed to update profile uid {}: {}", uid, e),
             Err(_) => logging_error!(Type::Timer, "Timer task timed out for uid: {}", uid),
         }
 
         Self::emit_update_event(uid, false);
-        success
+        outcome
     }
 
     async fn wait_until_resolve_done(max_wait: Duration) {
@@ -470,13 +553,95 @@ impl Timer {
 
 #[cfg(test)]
 mod tests {
-    use super::Timer;
+    use super::{SchedulerState, Timer, TimerTaskOutcome};
+    use std::collections::HashMap;
+    use std::time::Duration;
 
     #[test]
-    fn failed_update_schedules_two_minute_fast_retry() {
-        assert_eq!(Timer::compute_next_schedule_minutes(1440, true), 1440);
-        assert_eq!(Timer::compute_next_schedule_minutes(1440, false), 2);
-        assert_eq!(Timer::compute_next_schedule_minutes(1, false), 1);
-        assert_eq!(Timer::compute_next_schedule_minutes(2, false), 2);
+    fn compute_next_delay_respects_success_lock_busy_and_backoff() {
+        assert_eq!(
+            Timer::compute_next_delay(1440, TimerTaskOutcome::Success, 0),
+            Duration::from_secs(1440 * 60)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(1440, TimerTaskOutcome::LockBusy, 0),
+            Duration::from_secs(30)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(1440, TimerTaskOutcome::Failed, 1),
+            Duration::from_secs(2 * 60)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(1440, TimerTaskOutcome::Failed, 2),
+            Duration::from_secs(4 * 60)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(1440, TimerTaskOutcome::Failed, 3),
+            Duration::from_secs(8 * 60)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(1440, TimerTaskOutcome::Failed, 4),
+            Duration::from_secs(16 * 60)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(1440, TimerTaskOutcome::Failed, 5),
+            Duration::from_secs(30 * 60)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(1440, TimerTaskOutcome::Failed, 10),
+            Duration::from_secs(30 * 60)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(1, TimerTaskOutcome::Failed, 3),
+            Duration::from_secs(60)
+        );
+        assert_eq!(
+            Timer::compute_next_delay(10, TimerTaskOutcome::Failed, 5),
+            Duration::from_secs(10 * 60)
+        );
+    }
+
+    #[test]
+    fn compute_initial_stagger_secs_bounds_correctly() {
+        assert_eq!(Timer::compute_initial_stagger_secs(0, 1440), 0);
+        assert_eq!(Timer::compute_initial_stagger_secs(1, 1440), 15);
+        assert_eq!(Timer::compute_initial_stagger_secs(3, 1440), 45);
+        assert_eq!(Timer::compute_initial_stagger_secs(5, 4), 0);
+        assert_eq!(Timer::compute_initial_stagger_secs(100, 5), 150);
+    }
+
+    #[tokio::test]
+    async fn scheduler_serializes_concurrent_triggers_and_drops_removed_tasks() {
+        let mut scheduler = SchedulerState::new();
+        let mut map = HashMap::new();
+        map.insert("a".into(), 60);
+        map.insert("b".into(), 60);
+        map.insert("c".into(), 60);
+        scheduler.apply_timer_map(map);
+
+        assert_eq!(scheduler.enqueue_or_start("a".into(), true).as_deref(), Some("a"));
+        // 并发触发 b 与 c，均进入 FIFO 队列且不并发启动
+        assert_eq!(scheduler.enqueue_or_start("b".into(), true), None);
+        assert_eq!(scheduler.enqueue_or_start("c".into(), true), None);
+        // 重复触发 b 去重
+        assert_eq!(scheduler.enqueue_or_start("b".into(), true), None);
+
+        // 移除仍在排队的 b，保留 a 和 c
+        let mut reduced = HashMap::new();
+        reduced.insert("a".into(), 60);
+        reduced.insert("c".into(), 60);
+        scheduler.apply_timer_map(reduced);
+
+        // a 完成后自动跳过已删除的 b，直接拉起 c
+        assert_eq!(
+            scheduler
+                .on_task_finished("a".into(), TimerTaskOutcome::Success)
+                .as_deref(),
+            Some("c")
+        );
+        // c 失败后进入退避计数且队列清空
+        assert_eq!(scheduler.on_task_finished("c".into(), TimerTaskOutcome::Failed), None);
+        assert_eq!(scheduler.tasks.get("c").map(|s| s.consecutive_failures), Some(1));
+        assert_eq!(scheduler.active_uid, None);
     }
 }

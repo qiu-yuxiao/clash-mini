@@ -95,6 +95,26 @@ impl Config {
         }
 
         {
+            let pruned = Self::profiles()
+                .await
+                .with_data_modify(|mut profiles| async move {
+                    let count = profiles.prune_orphaned_enhance_items();
+                    if count > 0 {
+                        profiles.save_file()?;
+                    }
+                    Ok((profiles, count))
+                })
+                .await;
+            match pruned {
+                Ok(count) if count > 0 => {
+                    logging!(info, Type::Config, "已清理 {} 个无主孤儿扩展配置项", count);
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    logging!(warn, Type::Config, "清理孤儿扩展配置项失败: {}", e);
+                }
+            }
+
             let profiles = Self::profiles().await.data_arc();
             // Logging error internally
             if let Err(e) = profiles.cleanup_orphaned_files() {

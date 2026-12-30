@@ -45,6 +45,26 @@ async fn should_update_profile(uid: &String, ignore_auto_update: bool) -> Result
     }
 }
 
+fn should_skip_proxy_fallback(err: &anyhow::Error) -> bool {
+    crate::config::is_non_retryable_profile_http_error(err)
+}
+
+fn is_system_proxy_enabled() -> bool {
+    sysproxy::Sysproxy::get_system_proxy().is_ok_and(|p| p.enable)
+}
+
+fn finalize_update_failure(profile_name: &str, err: &anyhow::Error, is_mannual_trigger: bool) -> Result<bool> {
+    let detail = format!("{profile_name} - {}", mask_err(&err.to_string()));
+    if is_mannual_trigger {
+        Err(anyhow!("{UPDATE_FAILED_EVEN_WITH_CLASH_PREFIX}{detail}"))
+    } else {
+        if !crate::module::lightweight::is_in_lightweight_mode() {
+            handle::Handle::notice_message("update_failed_even_with_clash", detail.clone());
+        }
+        Err(anyhow!("{detail}"))
+    }
+}
+
 async fn perform_profile_update(
     uid: &String,
     url: &String,
@@ -74,6 +94,15 @@ async fn perform_profile_update(
             return Ok(is_current);
         }
         Err(err) => {
+            if should_skip_proxy_fallback(&err) {
+                logging!(
+                    warn,
+                    Type::Config,
+                    "Warning: [订阅更新] 远端返回确定性失效状态，跳过代理回退重试: {}",
+                    mask_err(&err.to_string())
+                );
+                return finalize_update_failure(&profile_name, &err, is_mannual_trigger);
+            }
             logging!(
                 warn,
                 Type::Config,
@@ -96,6 +125,24 @@ async fn perform_profile_update(
             return Ok(is_current);
         }
         Err(err) => {
+            if should_skip_proxy_fallback(&err) {
+                logging!(
+                    warn,
+                    Type::Config,
+                    "Warning: [订阅更新] Clash代理更新返回确定性失效状态，跳过系统代理重试: {}",
+                    mask_err(&err.to_string())
+                );
+                return finalize_update_failure(&profile_name, &err, is_mannual_trigger);
+            }
+            if !is_system_proxy_enabled() {
+                logging!(
+                    warn,
+                    Type::Config,
+                    "Warning: [订阅更新] Clash代理更新失败: {}，系统代理未启用，跳过重试",
+                    mask_err(&err.to_string())
+                );
+                return finalize_update_failure(&profile_name, &err, is_mannual_trigger);
+            }
             logging!(
                 warn,
                 Type::Config,
@@ -128,15 +175,7 @@ async fn perform_profile_update(
         }
     }
 
-    let detail = format!("{profile_name} - {}", mask_err(&last_err.to_string()));
-    if is_mannual_trigger {
-        Err(anyhow!("{UPDATE_FAILED_EVEN_WITH_CLASH_PREFIX}{detail}"))
-    } else {
-        if !crate::module::lightweight::is_in_lightweight_mode() {
-            handle::Handle::notice_message("update_failed_even_with_clash", detail.clone());
-        }
-        Err(anyhow!("{detail}"))
-    }
+    finalize_update_failure(&profile_name, &last_err, is_mannual_trigger)
 }
 
 pub async fn update_profile(

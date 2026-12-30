@@ -390,6 +390,53 @@ impl IProfiles {
         None
     }
 
+    /// 清理不再被任何 `remote`/`local` 主订阅引用的孤儿扩展配置项（`merge`/`rules`/`proxies`/`script`/`groups`）。
+    /// 全局 `Merge`/`Merge.yaml` 与 `Script`/`Script.js` 以及 `current` 项一律保留。
+    pub fn prune_orphaned_enhance_items(&mut self) -> usize {
+        let Some(items) = self.items.as_mut() else {
+            return 0;
+        };
+
+        let mut referenced: HashSet<String> = HashSet::new();
+        for item in items.iter() {
+            let is_owner = matches!(item.itype.as_deref(), Some("remote" | "local"));
+            if !is_owner {
+                continue;
+            }
+            if let Some(opt) = &item.option {
+                for uid in [&opt.merge, &opt.script, &opt.rules, &opt.proxies, &opt.groups]
+                    .into_iter()
+                    .flatten()
+                {
+                    referenced.insert(uid.clone());
+                }
+            }
+        }
+
+        let current_uid = self.current.as_deref();
+        let before = items.len();
+        items.retain(|item| {
+            let is_enhance = matches!(
+                item.itype.as_deref(),
+                Some("merge" | "rules" | "proxies" | "script" | "groups")
+            );
+            if !is_enhance {
+                return true;
+            }
+            let uid = item.uid.as_deref();
+            let file = item.file.as_deref();
+            let is_global = matches!(uid, Some("Merge" | "Script"))
+                || matches!(file, Some("Merge.yaml" | "Script.js"))
+                || (current_uid.is_some() && uid == current_uid);
+            if is_global {
+                return true;
+            }
+            uid.is_some_and(|u| referenced.contains(u))
+        });
+
+        before.saturating_sub(items.len())
+    }
+
     /// 以 app 中的 profile 列表为准，删除不再需要的文件
     pub fn cleanup_orphaned_files(&self) -> Result<()> {
         let profiles_dir = dirs::app_profiles_dir()?;
@@ -640,5 +687,88 @@ mod tests {
             }),
         );
         assert_eq!(merged.and_then(|o| o.danger_accept_invalid_certs), None);
+    }
+
+    #[test]
+    fn test_prune_orphaned_enhance_items_keeps_referenced_and_globals() {
+        let mut profiles = IProfiles {
+            config_version: Some(1),
+            current: Some("R_active".into()),
+            items: Some(vec![
+                PrfItem {
+                    uid: Some("Merge".into()),
+                    itype: Some("merge".into()),
+                    file: Some("Merge.yaml".into()),
+                    ..Default::default()
+                },
+                PrfItem {
+                    uid: Some("Script".into()),
+                    itype: Some("script".into()),
+                    file: Some("Script.js".into()),
+                    ..Default::default()
+                },
+                PrfItem {
+                    uid: Some("m_used".into()),
+                    itype: Some("merge".into()),
+                    file: Some("m_used.yaml".into()),
+                    ..Default::default()
+                },
+                PrfItem {
+                    uid: Some("r_used".into()),
+                    itype: Some("rules".into()),
+                    file: Some("r_used.yaml".into()),
+                    ..Default::default()
+                },
+                PrfItem {
+                    uid: Some("m_orphan".into()),
+                    itype: Some("merge".into()),
+                    file: Some("m_orphan.yaml".into()),
+                    ..Default::default()
+                },
+                PrfItem {
+                    uid: Some("r_orphan".into()),
+                    itype: Some("rules".into()),
+                    file: Some("r_orphan.yaml".into()),
+                    ..Default::default()
+                },
+                PrfItem {
+                    uid: Some("p_orphan".into()),
+                    itype: Some("proxies".into()),
+                    file: Some("p_orphan.yaml".into()),
+                    ..Default::default()
+                },
+                PrfItem {
+                    uid: Some("R_active".into()),
+                    itype: Some("remote".into()),
+                    file: Some("R_active.yaml".into()),
+                    option: Some(PrfOption {
+                        merge: Some("m_used".into()),
+                        rules: Some("r_used".into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                PrfItem {
+                    uid: Some("L_local".into()),
+                    itype: Some("local".into()),
+                    file: Some("L_local.yaml".into()),
+                    ..Default::default()
+                },
+            ]),
+        };
+
+        let removed = profiles.prune_orphaned_enhance_items();
+        assert_eq!(removed, 3);
+        let remaining_uids: Vec<&str> = profiles
+            .items
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|i| i.uid.as_deref())
+            .collect();
+        assert_eq!(
+            remaining_uids,
+            vec!["Merge", "Script", "m_used", "r_used", "R_active", "L_local"]
+        );
     }
 }
